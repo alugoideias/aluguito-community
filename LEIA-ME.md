@@ -33,7 +33,9 @@
 - Frases durante o dia: habilite em **Ajustes → Meus dados → Pomodoro** e escolha o intervalo (15 a 240 minutos). Água, alongamento e coffee time entre 8h e 20h; aguardam durante o Pomodoro e as respostas.
 
 - Memória em Markdown: escreva, importe, exporte, salve ou desative na aba Memória. A cópia salva fica protegida no computador e, quando ativa, vai ao Gemini nas perguntas.
-- Vários MCPs: nomeie cada conexão em Ajustes. Selecione pelo nome na conversa e marque Consultar projeto MCP. Cada servidor tem autorização e ferramentas próprias; novos cadastros não recebem permissões automaticamente.
+- Vários MCPs: nomeie cada conexão em **Ajustes → Integrações**. Na conversa, abra **Projetos** e marque quais MCPs quer consultar. Cada servidor mantém suas próprias permissões.
+- O **Meu dia** consulta os MCPs conectados que autorizaram a listagem de tarefas. Ele indica os projetos desconectados, indisponíveis ou sem permissão para listar tarefas.
+- Em **Ajustes → Agendamentos**, escolha um projeto com permissão para atualizar métricas do Instagram, o canal e o horário diário. Confira a ação antes de salvar. O Aluguito deve estar aberto no horário escolhido.
 - Aparência: escolha a skin em Ajustes ou no menu de três pontos. Importe uma imagem PNG/WebP (estática, de preferência transparente) ou o atlas animado original (1536 × 1872, 1536 × 2288, ou atlas 6 × 4 de 1536 × 1024). Tamanho e posição são preservados. Padrão, Aventureiro e Natal já estão incluídos, com animações. O Aventureiro usa a referência do Explora; Natal usa gorro e estrela na testa. No menu ••• → Movimentos, escolha Andar, Voar ou Pular. Ao terminar uma resposta, o mascote salta automaticamente. Todos os movimentos ocorrem no lugar e não alteram a posição da janela.
 
 # Aluguito 0.2.3 — portátil para Windows
@@ -53,7 +55,7 @@ Esta é uma versão de teste sem assinatura digital. O Windows pode mostrar um a
 
 - O atalho do Pomodoro e o menu **•••** ficam em coluna à direita do mascote.
 - **Tamanho do Aluguito** oferece Pequeno, Normal, Grande e Maior.
-- Clique e arraste o próprio personagem para movê-lo. Um clique curto abre ou recolhe a conversa.
+- Clique e arraste o próprio personagem para movê-lo. Ao abrir pelo mascote, você começa uma conversa em branco. Use o menu de conversas para retomar as anteriores.
 - Passe o mouse sobre o mascote e arraste a seta para redimensioná-lo. Ele começa menor nesta versão.
 - A conversa começa ao lado esquerdo do Aluguito. Arraste o cabeçalho para posicionar somente a conversa, sem mover o mascote.
 - Arraste as bordas e os cantos do painel para ajustar livremente largura e altura.

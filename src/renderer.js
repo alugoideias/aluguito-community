@@ -1,12 +1,12 @@
 const $=id=>document.getElementById(id),api=window.aluguito;
-let memoryDirty=false,queryMcpId='',state,busy=false,loadedAgenda=false,loadedEmails=false,privateMessage=false,webChoice=false;
+let memoryDirty=false,queryMcpIds=null,state,busy=false,loadedAgenda=false,loadedEmails=false,privateMessage=false,webChoice=false;
 const settingsTrigger = $('open-settings');
 let settingsReturnFocus;
 const settingsTabs = document.querySelector('.settings-tabs');
 const settingsContent = document.querySelector('.settings-content');
 const settingsFooter = document.querySelector('.settings-footer');
 const settingsForm = $('settings-form');
-const separateSettingsViews = ['agenda', 'emails', 'memory'];
+const separateSettingsViews = ['agenda', 'emails', 'memory', 'schedules'];
 
 function activateSettingsTab(button) {
  for (const tab of button.parentElement.children) {
@@ -27,6 +27,7 @@ function selectSettings(button, focus = false) {
  settingsContent.scrollTop = 0;
  if (state && category === 'agenda' && !loadedAgenda) loadEvents();
  if (state && category === 'emails' && !loadedEmails) loadEmails();
+ if (category === 'schedules') action(loadSchedules);
  if (focus) button.focus();
 }
 
@@ -114,12 +115,53 @@ function renderSkins(next) {
  state.skins = next.skins;
  fill($('skin-select'), state.skins, state.skinId);
 }
+function updateProjectSelection() {
+ $('mcp-picker-label').textContent = queryMcpIds.length ? 'Projetos · ' + queryMcpIds.length : 'Projetos';
+ $('use-mcp').disabled = !queryMcpIds.length;
+ if (!queryMcpIds.length) $('use-mcp').checked = false;
+}
+function renderProjectPicker() {
+ const ready = state.mcpProfiles.filter(profile => profile.ready);
+ if (!queryMcpIds) {
+  const initial = ready.find(profile => profile.id === state.mcpSettingsId) || ready[0];
+  queryMcpIds = initial ? [initial.id] : null;
+ }
+ const selected = (queryMcpIds || []).filter(id => ready.some(profile => profile.id === id));
+ $('mcp-picker').hidden = !ready.length;
+ $('chat-mcp').replaceChildren(...ready.map(profile => {
+  const label = document.createElement('label');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = selected.includes(profile.id);
+  box.onchange = () => {
+   queryMcpIds = box.checked ? [...new Set([...(queryMcpIds || []), profile.id])] :
+    (queryMcpIds || []).filter(id => id !== profile.id);
+   updateProjectSelection();
+   if (box.checked) {
+    $('use-mcp').checked = true;
+    $('use-mcp').onchange();
+   }
+  };
+  label.append(box, document.createTextNode(profile.name));
+  return label;
+ }));
+ queryMcpIds = ready.length ? selected : null;
+ if (queryMcpIds) updateProjectSelection();
+ else {
+  $('use-mcp').disabled = true;
+  $('use-mcp').checked = false;
+ }
+}
+document.addEventListener('pointerdown', event => {
+ if (!$('mcp-picker').contains(event.target)) $('mcp-picker').open = false;
+});
+
 function renderState(next){
  state=next;renderFocus(next.focus);$('focus-work').value=next.focus.config.work;$('focus-rest').value=next.focus.config.rest;$('phrases-enabled').checked=next.focus.config.phrases;$('phrase-interval').value=next.focus.config.interval;
 
  fill($('mcp-profiles'),next.mcpProfiles,next.mcpSettingsId);$('mcp-name').value=next.mcpName;$('remove-mcp').disabled=next.mcpProfiles.length<2;
- if(!next.mcpProfiles.some(p=>p.id===queryMcpId))queryMcpId=next.mcpSettingsId;
- fill($('chat-mcp'),next.mcpProfiles.map(p=>({...p,name:p.name+(p.ready?'':' (configurar)')})),queryMcpId);
+ renderProjectPicker();
+ renderScheduleProfiles();
  renderSkins(next);
  $('ambient-motion').checked=next.ambientMotion;
  if(!memoryDirty){
@@ -135,12 +177,12 @@ function renderState(next){
  $('key-state').textContent=next.hasKey?'Chave salva e protegida neste computador. Você já pode conversar.':'Adicione uma chave para começar a conversar.';
  $('api-key').placeholder=next.hasKey?'Chave salva — digite aqui somente para trocar':'Cole a chave aqui';
  if(![...$('model').options].some(o=>o.value===next.model)){const option=document.createElement('option');option.value=next.model;option.textContent=next.model;$('model').append(option);}$('model').value=next.model;$('reminder').value=String(next.reminderMinutes);$('work-deadline').value=String(next.workDaysAhead);$('start-login').checked=next.startOnLogin;
- $('web-default').checked=next.webSearch;$('include-images').checked=next.includeImages;$('use-web').checked=(webChoice??next.webSearch)&&next.webSearch;$('use-web').disabled=!next.webSearch;
+ $('web-default').checked=next.webSearch;$('include-images').checked=next.includeImages;$('use-web').checked=!$('use-mcp').checked&&(webChoice??next.webSearch)&&next.webSearch;$('use-web').disabled=!next.webSearch;
  $('google-state').textContent=next.googleConnected?`Conta conectada${next.googleEmail?': '+next.googleEmail:'.'}`:next.googleConfigured?'Configuração importada. Falta autorizar sua conta.':'Sua conta Google ainda não está conectada.';
  if(next.googleConfigured)$('google-setup').open=false;$('disconnect-google').hidden=!next.googleConnected;
  $('mcp-url').value=next.mcpUrl;$('mcp-transport').value=next.mcpTransport;$('mcp-client-id').value=next.mcpClientId;
  $('mcp-state').textContent=next.mcpAuthorized?'Conexão testada. Selecione as ferramentas permitidas.':next.mcpHasAuth?'Autorização salva. Teste a conexão novamente.':next.mcpUrl?'Endereço salvo. Conecte para autorizar.':'Você pode configurar este servidor depois.';
- $('disconnect-mcp').hidden=!(next.mcpAuthorized||next.mcpHasAuth);const eligible=next.mcpProfiles.some(p=>p.id===queryMcpId&&p.ready);$('use-mcp').disabled=!eligible;if(!eligible)$('use-mcp').checked=false;renderMcpTools();
+ $('disconnect-mcp').hidden=!(next.mcpAuthorized||next.mcpHasAuth);renderMcpTools();
  $('refresh-mcp').disabled=!next.mcpUrl;
  $('chat-status').textContent=next.hasKey?'Respostas com Gemini e consultas à conta Google':next.googleConnected?'Consultas ao Gmail e à Agenda':'Adicione uma chave em Ajustes';renderConversationList();
 }
@@ -170,9 +212,59 @@ function renderUpdate(update) {
  $('update-state').textContent = text;
  $('daily-update-state').textContent = text;
 }
+const confirmationDialog = $('action-confirmation');
+let confirmationRequestId, confirmationClosing = false;
+function positionConfirmation() {
+ if (!confirmationDialog.open) return;
+ const panel = $('conversation-panel').getBoundingClientRect();
+ confirmationDialog.style.left = (panel.left + panel.width / 2) + 'px';
+ confirmationDialog.style.top = (panel.top + panel.height / 2) + 'px';
+ confirmationDialog.style.width = Math.min(420, panel.width - 24) + 'px';
+ confirmationDialog.style.maxHeight = (panel.height - 24) + 'px';
+}
+function askConfirmation({title, message, server, parameters, accept}) {
+ if (confirmationDialog.open || confirmationClosing) return Promise.resolve(false);
+ $('confirmation-title').textContent = title;
+ $('confirmation-message').textContent = message;
+ $('confirmation-server').textContent = server ? 'Servidor: ' + server : '';
+ $('confirmation-server').hidden = !server;
+ $('confirmation-parameters').textContent = parameters || '';
+ $('confirmation-parameters').hidden = !parameters;
+ $('confirmation-accept').textContent = accept;
+ confirmationDialog.returnValue = 'cancel';
+ confirmationDialog.showModal();
+ confirmationClosing = true;
+ positionConfirmation();
+ return new Promise(resolve => confirmationDialog.addEventListener('close', () => {
+  confirmationClosing = false;
+  resolve(confirmationDialog.returnValue === 'approve');
+ }, {once:true}));
+}
+const confirmationObserver = new ResizeObserver(positionConfirmation);
+confirmationObserver.observe($('conversation-panel'));
+const mcpActionNames = {
+ criar_tarefa:'Criar tarefa', mudar_status_tarefa:'Mudar status da tarefa',
+ importar_posts_instagram:'Importar posts do Instagram', atualizar_metricas_instagram:'Atualizar métricas do Instagram'
+};
+api.on('mcp-confirm', async ({id, tool, project, server, parameters, scheduleTime}) => {
+ confirmationRequestId = id;
+ const label = mcpActionNames[tool] || tool;
+ const approved = await askConfirmation({
+  title:scheduleTime ? 'Confirmar agendamento' : 'Confirmar alteração no MCP',
+  message:label + ' em ' + project + (scheduleTime ? ' todos os dias às ' + scheduleTime : '') + '?',
+  server, parameters,
+  accept:scheduleTime ? 'Autorizar agendamento' : 'Executar alteração'
+ });
+ confirmationRequestId = null;
+ await action(() => api.call('mcp-confirm-response', id, approved));
+});
+api.on('mcp-confirm-ended', id => {
+ if (confirmationRequestId === id && confirmationDialog.open) confirmationDialog.close('cancel');
+});
+
 const checkUpdate = () => action(async () => renderUpdate(await api.call('check-update')));
-function installUpdate() {
- if (confirm('O Aluguito vai reiniciar para instalar a atualização. Deseja continuar?')) {
+async function installUpdate() {
+ if (await askConfirmation({title:'Instalar atualização', message:'O Aluguito vai reiniciar para instalar a atualização.', accept:'Reiniciar e instalar'})) {
   return action(async () => renderUpdate(await api.call('install-update')));
  }
 }
@@ -201,7 +293,13 @@ settingsTrigger.onclick = () => openSettings();
 for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>{$('message').value=b.dataset.prompt;$('message').focus();};
 for(const b of document.querySelectorAll('[data-url]'))b.onclick=()=>action(()=>api.call('open-link',b.dataset.url));
 $('hide').onclick=()=>action(()=>api.call('hide-panel'));
-$('use-web').onchange=()=>{webChoice=$('use-web').checked;};
+$('use-web').onchange = () => {
+ webChoice = $('use-web').checked;
+ if (webChoice && $('use-mcp').checked) {
+  $('use-mcp').checked = false;
+  notice();
+ }
+};
 function dailyText(tag, text, className) {
  const element = document.createElement(tag);
  element.textContent = text;
@@ -251,9 +349,11 @@ function renderDaily({date, agenda, emails, tasks, projects}) {
   emails.items, emails.status === 'ok' ? 'Não lidos, marcados como importantes ou com estrela, dos últimos 7 dias.' : '');
  const consulted = projects.filter(project => project.status === 'ok');
  const problems = projects.filter(project => project.status === 'error').map(project => project.name);
+ const disconnected = projects.filter(project => project.status === 'disconnected').map(project => project.name);
+ const permissions = projects.filter(project => project.status === 'permission').map(project => project.name);
  const partial = projects.filter(project => project.partial).map(project => project.name);
  const taskNote = !projects.length ? 'Conecte um MCP e permita a listagem de tarefas em Ajustes.' :
-  !consulted.length ? 'Não foi possível carregar tarefas.' :
+  !consulted.length ? 'Nenhum projeto retornou uma lista de tarefas.' :
   !tasks.length ? 'Nenhuma tarefa pendente nas listas recebidas.' : '';
  const taskSection = dailySection('Tarefas dos projetos', taskNote, tasks.map(task => ({
   ...task, label: task.when, urgent: ['Atrasada', 'Vence hoje'].includes(task.when),
@@ -261,6 +361,8 @@ function renderDaily({date, agenda, emails, tasks, projects}) {
  })));
  if (consulted.length) taskSection.append(dailyText('p', 'Consultados: ' + consulted.map(project => project.name).join(', ') + '.', 'hint'));
  if (problems.length) taskSection.append(dailyText('p', 'Indisponíveis: ' + problems.join(', ') + '.', 'hint'));
+ if (disconnected.length) taskSection.append(dailyText('p', 'Desconectados: ' + disconnected.join(', ') + '.', 'hint'));
+ if (permissions.length) taskSection.append(dailyText('p', 'Sem listagem de tarefas autorizada: ' + permissions.join(', ') + '.', 'hint'));
  if (partial.length) taskSection.append(dailyText('p', 'Listagem parcial: ' + partial.join(', ') + '.', 'hint'));
  $('daily-date').textContent = date;
  $('daily-date').hidden = false;
@@ -486,7 +588,7 @@ $('chat-form').onsubmit=async e=>{
  }
  if(!state.hasKey&&!state.googleConnected){openSettings('gemini');notice('Cole sua chave e salve os ajustes para começar.');return;}
  closeDaily();closePersonal();setBusy(true);notice();const pending=message('user',text);$('message').value='';
- try{const result=await api.call('chat',{text,private:privateMessage,webSearch:$('use-web').checked,mcp:$('use-mcp').checked,mcpId:queryMcpId});renderState(await api.call('status'));renderHistory();privateMessage=false;notice(result.imageNotice||'');}
+ try{const result=await api.call('chat',{text,private:privateMessage,webSearch:$('use-web').checked,mcp:$('use-mcp').checked,mcpIds:queryMcpIds});renderState(await api.call('status'));renderHistory();privateMessage=false;notice(result.imageNotice||'');}
  catch(error){pending.remove();$('welcome').hidden=Boolean($('messages').children.length);$('message').value=text;notice(error.message,true);}
  finally{setBusy(false);if(!$('chat').inert&&$('name-intro').hidden)$('message').focus();}
 };
@@ -520,7 +622,7 @@ $('disconnect-google').onclick=()=>action(async()=>{renderState(await api.call('
 $('connect-mcp').onclick=()=>action(async()=>{const b=$('connect-mcp');b.disabled=true;try{await saveSettings();notice('Conectando ao MCP. Se necessário, autorize no navegador.');renderState(await api.call('connect-mcp'));notice('MCP conectado. Selecione as ferramentas permitidas abaixo e salve os ajustes.');}finally{b.disabled=false;}});
 $('disconnect-mcp').onclick=()=>action(async()=>{renderState(await api.call('disconnect-mcp'));notice('MCP desconectado deste computador.');});
 $('refresh-mcp').onclick=()=>action(async()=>{const b=$('refresh-mcp');b.disabled=true;$('connect-mcp').disabled=true;try{await saveSettings();notice('Buscando permissões atuais. Conclua a autorização no navegador, se ela abrir.');const result=await api.call('refresh-mcp-permissions');renderState(result.state);notice(result.added?`Permissões atualizadas. ${result.added} nova(s) ferramenta(s) encontrada(s). Revise a lista e salve.`:'Permissões e ferramentas atualizadas. Revise a lista abaixo.');}finally{b.disabled=!state.mcpUrl;$('connect-mcp').disabled=false;}});
-$('use-mcp').onchange=()=>{if($('use-mcp').checked){$('use-web').checked=false;notice('As solicitações ao projeto serão enviadas ao Gemini, sem pesquisa pública na web.');}else notice();};
+$('use-mcp').onchange=()=>{if($('use-mcp').checked){$('use-web').checked=false;notice('As consultas aos projetos selecionados serão enviadas ao Gemini, sem pesquisa pública na web.');}else notice();};
 function renderMcpTools() {
  const list = $('mcp-tool-list');
  list.replaceChildren();
@@ -570,6 +672,7 @@ $('history-toggle').onclick = () => setHistoryOpen($('history-drawer').hidden, t
 $('history-close').onclick = $('history-backdrop').onclick = () => setHistoryOpen(false, true);
 $('history-search').oninput = renderConversationList;
 document.addEventListener('keydown', event => {
+ if (confirmationDialog.open) return;
  if (!$('settings').hidden) {
   if (event.key === 'Escape') {
    event.preventDefault();
@@ -611,7 +714,6 @@ $('clear-memory').onclick=()=>action(async()=>{if(!confirm('Apagar a memória sa
 $('mcp-profiles').onchange=()=>action(async()=>{const id=$('mcp-profiles').value;await saveSettings();renderState(await api.call('select-mcp',id));});
 $('add-mcp').onclick=()=>action(async()=>{await saveSettings();renderState(await api.call('add-mcp'));notice('Dê um nome ao novo MCP, informe o endereço e conecte.');});
 $('remove-mcp').onclick=()=>action(async()=>{if(confirm('Excluir o cadastro de '+state.mcpName+' e sua autorização local?'))renderState(await api.call('remove-mcp',state.mcpSettingsId));});
-$('chat-mcp').onchange=()=>{queryMcpId=$('chat-mcp').value;renderState(state);};
 $('skin-select').onchange=()=>action(async()=>{renderSkins(await api.call('select-skin',$('skin-select').value));notice('Skin alterada.');});
 $('import-skin').onclick=()=>action(async()=>{renderSkins(await api.call('import-skin',$('skin-name').value));});
 
@@ -622,6 +724,58 @@ function maybeAskName() {
  intro.hidden = !show;
  if (show && wasHidden && $('history-drawer').hidden) $('intro-name').focus();
 }
+function renderScheduleProfiles() {
+ const profiles = state.mcpProfiles.filter(profile => profile.canSchedule);
+ const select = $('schedule-profile');
+ const previous = select.value;
+ fill(select, profiles, profiles.some(profile => profile.id === previous) ? previous : profiles[0]?.id);
+ $('schedule-form').hidden = !profiles.length;
+ $('schedule-info').hidden = Boolean(profiles.length);
+}
+async function loadSchedules() {
+ const rows = await api.call('schedules-list');
+ const list = $('schedule-list');
+ list.replaceChildren();
+ if (!rows.length) list.append(dailyText('li', 'Nenhum agendamento cadastrado.', 'hint'));
+ const labels = {started:'Execução iniciada', done:'Concluído', error:'Falhou', blocked:'Autorização mudou. Crie o agendamento novamente.'};
+ for (const row of rows) {
+  const item = dailyText('li', '');
+  item.append(dailyText('strong', row.project + ' · ' + row.time));
+  if (row.args.canal) item.append(dailyText('span', row.args.canal, 'hint daily-meta'));
+  if (row.lastDay) item.append(dailyText('span', row.lastDay.split('-').reverse().join('/') + ' · ' +
+   labels[row.lastStatus], 'hint daily-meta'));
+  if (!row.available) item.append(dailyText('span', 'Ferramenta indisponível neste projeto.', 'hint daily-meta'));
+  const actions = dailyText('div', '', 'actions');
+  actions.append(button('Excluir agendamento', async () => {
+   if (await askConfirmation({title:'Excluir agendamento', message:'Excluir a rotina de ' + row.project + ' às ' + row.time + '?', accept:'Excluir'})) {
+    await api.call('schedule-remove', row.id);
+    await loadSchedules();
+   }
+  }));
+  item.append(actions);
+  list.append(item);
+ }
+}
+$('schedule-form').onsubmit = event => {
+ event.preventDefault();
+ return action(async () => {
+  $('schedule-submit').disabled = true;
+  try {
+   const saved = await api.call('schedule-create', {
+    profileId:$('schedule-profile').value, channel:$('schedule-channel').value, time:$('schedule-time').value
+   });
+   if (saved) {
+    $('schedule-channel').value = '';
+    $('schedule-time').value = '';
+    await loadSchedules();
+    notice('Agendamento salvo.');
+   }
+  } finally { $('schedule-submit').disabled = false; }
+ });
+};
+api.on('schedules-changed', () => {
+ if (!$('settings').hidden && !$('settings-schedules').hidden) action(loadSchedules);
+});
 async function finishNameIntro(name) {
  renderState(await api.call('save-preferred-name', name));
  maybeAskName();
@@ -635,7 +789,24 @@ $('name-intro-form').onsubmit = event => {
  $('intro-name').focus();
 };
 $('skip-name-intro').onclick = () => action(() => finishNameIntro(''));
-api.on('appearance', value => { if (!value.expanded) { closeSettings(false); closeDaily(); closePersonal(); } });
+api.on('appearance', value => {
+ if (value.expanded) requestAnimationFrame(positionConfirmation);
+ else {
+  if (confirmationDialog.open) confirmationDialog.close('cancel');
+  closeSettings(false);
+  closeDaily();
+  closePersonal();
+ }
+});
+api.on('conversation-opened', value => {
+ closeDaily();
+ closePersonal();
+ $('message').value = '';
+ privateMessage = false;
+ renderState(value);
+ renderHistory();
+ navigate('chat');
+});
 api.on('navigate',navigate);api.on('reminder',v=>notice(`${v.title} começa às ${v.time}. Confira em Ajustes → Conta Google → Agenda.`));api.on('retry',text=>notice(text));
 const ready=action(async()=>{renderState(await api.call('status'));renderHistory();maybeAskName();if(state.backgroundError)notice(state.backgroundError,true);});
 window.runSmoke=async()=>{
@@ -662,7 +833,7 @@ window.runSmoke=async()=>{
  const geminiNested = $('settings-gemini').checkVisibility() &&
   $('settings-gemini').closest('#settings-google-account') && !settingsFooter.hidden;
  const nestedSettings = Boolean(firstSection && agendaNested && emailNested && geminiNested &&
-  sectionOrder === 'Conta Google,Integrações,Meus dados,Aparência,Sobre');
+  sectionOrder === 'Conta Google,Integrações,Meus dados,Aparência,Agendamentos,Sobre');
  const keyNotExposed = $('api-key').value === '' && !Object.hasOwn(state,'key');
  const savedKeyVisible = state.hasKey && $('api-key').placeholder.includes('Chave salva');
  openSettings('appearance');

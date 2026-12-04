@@ -84,9 +84,11 @@ async function source(connected, load) {
 
 async function loadTaskProjects(mcp, data, now = new Date()) {
  const today = dayKey(now);
- const profiles = (data.mcpProfiles || []).filter(profile => taskListTool(profile));
+ const profiles = (data.mcpProfiles || []).filter(profile => profile.mcpUrl || profile.mcpConnected);
  return Promise.all(profiles.map(async profile => {
   const project = {id: profile.id, name: profile.name};
+  if (!profile.mcpConnected) return {...project, status:'disconnected', tasks:[], partial:false};
+  if (!taskListTool(profile)) return {...project, status: 'permission', tasks: [], partial: false};
   try {
    const result = await mcp.connection(profile.id).listDailyTasks();
    return {...project, status: 'ok', ...projectTasks(result, profile, today)};

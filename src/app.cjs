@@ -11,11 +11,13 @@ const {dailyOverview,loadTaskProjects,trackWorkDeadlines}=require('./daily-overv
 const {PersonalReminders,parseReminder}=require('./personal-reminders.cjs');
 const {createStore}=require('./store.cjs');
 const {mcpUrl,toolAccess,taskListTool}=require('./mcp.cjs');
-const {McpProfiles,migrateProfiles,projectMessages}=require('./mcp-profiles.cjs');
+const {McpProfiles,migrateProfiles,projectMessages,projectScope,prepareProjects}=require('./mcp-profiles.cjs');
+const {randomUUID}=require('node:crypto');
+const {metricsTool,scheduleTool,scheduleDraft,scheduleDue,runSchedule}=require('./mcp-schedules.cjs');
 const {memoryValue,memoryContext,preferredName}=require('./memory.cjs');
 const {builtins,skinList,imageFormat,coffeeDuration}=require('./skins.cjs');
 const {focusConfig,focusView,focusAction,focusTransition,nextPhrase}=require('./focus.cjs');
-let focusTickBusy=false,focusInterval,personalInterval,workInterval,updateInterval;
+let focusTickBusy=false,focusInterval,personalInterval,workInterval,updateInterval,scheduleInterval;
 let motionStop, nextAmbientAt = 0, previousAmbient;
 const ambientMotions = ['walking', 'jumping', 'flying'];
 const {createConversation,migrateConversations,listConversations,getConversation,titleFromText}=require('./conversations.cjs');
@@ -36,7 +38,7 @@ async function encrypt(text){if(!await safeStorage.isAsyncEncryptionAvailable())
 async function decrypt(bytes){return(await safeStorage.decryptStringAsync(bytes)).result;}
 async function open(value){const url=safeLink(value);if(!url)throw new Error('O link precisa começar com https://.');await shell.openExternal(url);}
 function broadcast(channel,value){if(win&&!win.isDestroyed())win.webContents.send(channel,value);}
-function status(){const d=read(),md=mcp.config();return{focus:focusView(d),memory:d.memory||{text:"",enabled:false,name:"Minha memória.md"},namePromptSeen:Boolean(d.namePromptSeen),skinId:d.skinId||"default",skins:skinList(d),mcpSettingsId:mcp.selected,mcpProfiles:d.mcpProfiles.map(p=>({id:p.id,name:p.name,ready:Boolean(p.mcpConnected&&p.mcpAllowed?.length)})),mcpName:md.name,version:app.getVersion(),update:updates.status(),hasKey:Boolean(d.key),model:d.model,webSearch:d.webSearch,includeImages:d.includeImages,ambientMotion:d.ambientMotion,petScale:d.petScale,expanded,...(liveLayout?layoutAppearance(liveLayout,preferences().petScale,expanded):{}),googleConfigured:Boolean(d.googleClient),googleConnected:Boolean(d.googleTokens),googleEmail:d.googleEmail||'',mcpUrl:md.mcpUrl||'',mcpTransport:md.mcpTransport||'http',mcpClientId:md.mcpClientId||'',mcpAuthorized:Boolean(md.mcpConnected),mcpHasAuth:Boolean(md.mcpTokens),mcpAllowed:md.mcpAllowed||[],mcpTools:(md.mcpTools||[]).map(t=>({name:t.name,description:t.description,access:toolAccess(t),annotations:t.annotations})),reminderMinutes:d.reminderMinutes,workDaysAhead:d.workDaysAhead,startOnLogin:app.getLoginItemSettings({path:launchPath()}).openAtLogin,history:getConversation(d).messages,conversations:listConversations(d),activeConversationId:d.activeConversationId,backgroundError};}
+function status(){const d=read(),md=mcp.config();return{focus:focusView(d),memory:d.memory||{text:"",enabled:false,name:"Minha memória.md"},namePromptSeen:Boolean(d.namePromptSeen),skinId:d.skinId||"default",skins:skinList(d),mcpSettingsId:mcp.selected,mcpProfiles:d.mcpProfiles.map(p=>({id:p.id,name:p.name,ready:Boolean(p.mcpConnected&&p.mcpAllowed?.length),canSchedule:Boolean(scheduleTool(p))})),mcpName:md.name,version:app.getVersion(),update:updates.status(),hasKey:Boolean(d.key),model:d.model,webSearch:d.webSearch,includeImages:d.includeImages,ambientMotion:d.ambientMotion,petScale:d.petScale,expanded,...(liveLayout?layoutAppearance(liveLayout,preferences().petScale,expanded):{}),googleConfigured:Boolean(d.googleClient),googleConnected:Boolean(d.googleTokens),googleEmail:d.googleEmail||'',mcpUrl:md.mcpUrl||'',mcpTransport:md.mcpTransport||'http',mcpClientId:md.mcpClientId||'',mcpAuthorized:Boolean(md.mcpConnected),mcpHasAuth:Boolean(md.mcpTokens),mcpAllowed:md.mcpAllowed||[],mcpTools:(md.mcpTools||[]).map(t=>({name:t.name,description:t.description,access:toolAccess(t),annotations:t.annotations})),reminderMinutes:d.reminderMinutes,workDaysAhead:d.workDaysAhead,startOnLogin:app.getLoginItemSettings({path:launchPath()}).openAtLogin,history:getConversation(d).messages,conversations:listConversations(d),activeConversationId:d.activeConversationId,backgroundError};}
 function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{if(event.senderFrame?.url!==trusted)return{ok:false,error:'Origem não autorizada.'};try{return{ok:true,value:await fn(...args)};}catch(error){const d=read();return{ok:false,error:redactError(error,[d.key,d.googleTokens?.access_token,d.googleTokens?.refresh_token,d.googleClient?.client_secret,d.mcpTokens?.access_token,d.mcpTokens?.refresh_token,d.mcpClientInformation?.client_secret,...(d.mcpProfiles||[]).flatMap(p=>[p.mcpTokens?.access_token,p.mcpTokens?.refresh_token,p.mcpClientInformation?.client_secret])])};}});}
 function resizeWindow(){
  const prefs=preferences(),size=petSize(prefs.petScale);
@@ -48,7 +50,19 @@ function resizeWindow(){
  broadcast('appearance',layoutAppearance(liveLayout,prefs.petScale,expanded));
 }
 function showPanel(tab='chat'){stopMotion();expanded=true;resizeWindow();win.show();win.focus();broadcast('navigate',tab);}
-function collapse(){expanded=false;resizeWindow();}
+function collapse(){pendingConfirmation?.finish(false);expanded=false;resizeWindow();}
+let openingChat;
+function openFreshChat() {
+ if (openingChat) return openingChat;
+ openingChat = (async () => {
+  if (chatBusy) return showPanel('chat');
+  const current = getConversation(read());
+  if (current.messages.length || current.title !== 'Nova conversa') await newConversation();
+  showPanel('chat');
+  broadcast('conversation-opened', status());
+ })().finally(() => { openingChat = null; });
+ return openingChat;
+}
 async function setScale(scale){await save({petScale:scale});resizeWindow();await saveAnchor();}
 function saveAnchor(){return save({petAnchor:{right:petRect.x+petRect.width,bottom:petRect.y+petRect.height}});}
 async function setConversation(position,size){await save({conversationPosition:position||preferences().conversationPosition,...(position?{conversationOffset:null}:{}),...(size?{conversationSize:size}:{})});resizeWindow();await saveAnchor();}
@@ -143,7 +157,7 @@ function maybeAnimate(now) {
  nextAmbientAt = +now + (30 + Math.random() * 30) * 60000;
 }
 function petMenu(){Menu.buildFromTemplate([
- {label:expanded?'Recolher conversa':'Abrir conversa',click:()=>expanded?collapse():showPanel('chat')},
+ {label:expanded?'Recolher conversa':'Abrir conversa',click:()=>expanded?collapse():openFreshChat().catch(()=>{})},
  {label:'Posição da conversa',submenu:[['left','À esquerda do Aluguito'],['right','À direita do Aluguito'],['above','Acima do Aluguito']].map(([position,label])=>({label,type:'radio',checked:read().conversationPosition===position,click:()=>setConversation(position)}))},
  {label:'Tamanho da conversa',submenu:[['Compacta',420,500],['Padrão',520,640],['Ampla',680,760]].map(([label,width,height])=>({label,click:()=>setConversation(null,{width,height})}))},
  {label:'Tamanho do Aluguito',submenu:[[.6,'Pequeno'],[.8,'Normal'],[1,'Grande'],[1.25,'Maior']].map(([scale,label])=>({label,type:'radio',checked:read().petScale===scale,click:()=>setScale(scale)}))},
@@ -167,26 +181,37 @@ handle('settings',async input=>{
   patch.workDaysAhead = input.workDaysAhead;
  }
  if(input.reminderMinutes!==undefined){const n=Number(input.reminderMinutes);if(![1,5,10,15,30].includes(n))throw new Error('Antecedência inválida.');patch.reminderMinutes=n;}
- if(input.mcpUrl!==undefined){const md=mcp.config(),url=input.mcpUrl.trim()?mcpUrl(input.mcpUrl.trim()):'',transport=input.mcpTransport==='sse'?'sse':'http',clientId=String(input.mcpClientId||'').trim().slice(0,1000),name=String(input.mcpName||md.name).trim().slice(0,60);if(!name)throw new Error('Dê um nome ao MCP.');if(read().mcpProfiles.some(p=>p.id!==md.id&&p.name.toLocaleLowerCase()===name.toLocaleLowerCase()))throw new Error('Já existe um MCP com esse nome.');const changed=url!==(md.mcpUrl||'')||transport!==(md.mcpTransport||'http')||clientId!==(md.mcpClientId||'');const mp={name,mcpUrl:url,mcpTransport:transport,mcpClientId:clientId};if(changed){if(mcp.pending||chatBusy)throw new Error('Aguarde a consulta ou conexão atual antes de trocar o MCP.');await mcp.connection().close();Object.assign(mp,{mcpTokens:null,mcpClientInformation:null,mcpDiscovery:null,mcpTools:[],mcpAllowed:[],mcpConnected:false});}else if(Array.isArray(input.mcpAllowed)){const permitted=new Set((md.mcpTools||[]).filter(t=>toolAccess(t)!=='unavailable').map(t=>t.name));mp.mcpAllowed=input.mcpAllowed.filter(name=>typeof name==='string'&&permitted.has(name)).slice(0,30);}await mcp.update(md.id,mp);}
+ if(input.mcpUrl!==undefined){const md=mcp.config(),url=input.mcpUrl.trim()?mcpUrl(input.mcpUrl.trim()):'',transport=input.mcpTransport==='sse'?'sse':'http',clientId=String(input.mcpClientId||'').trim().slice(0,1000),name=String(input.mcpName||md.name).trim().slice(0,60);if(!name)throw new Error('Dê um nome ao MCP.');if(read().mcpProfiles.some(p=>p.id!==md.id&&p.name.toLocaleLowerCase()===name.toLocaleLowerCase()))throw new Error('Já existe um MCP com esse nome.');const changed=url!==(md.mcpUrl||'')||transport!==(md.mcpTransport||'http')||clientId!==(md.mcpClientId||'');const mp={name,mcpUrl:url,mcpTransport:transport,mcpClientId:clientId};if(changed){if(mcp.pending||chatBusy)throw new Error('Aguarde a consulta ou conexão atual antes de trocar o MCP.');await mcp.connection().close();Object.assign(mp,{mcpTokens:null,mcpClientInformation:null,mcpDiscovery:null,mcpTools:[],mcpAllowed:[],mcpConnected:false,mcpAuthorizationEpoch:randomUUID()});}else if(Array.isArray(input.mcpAllowed)){const permitted=new Set((md.mcpTools||[]).filter(t=>toolAccess(t)!=='unavailable').map(t=>t.name));mp.mcpAllowed=input.mcpAllowed.filter(name=>typeof name==='string'&&permitted.has(name)).slice(0,30);}await mcp.update(md.id,mp);}
  await save(patch);if(typeof input.startOnLogin==='boolean'&&!smoke)app.setLoginItemSettings({openAtLogin:input.startOnLogin,path:launchPath()});return status();
 });
 handle('test-key',async()=>{await gemini({key:read().key,model:read().model,messages:[{role:'user',text:'Responda apenas: conexão funcionando.'}],onRetry:message=>broadcast('retry',message)});return'Conexão com o Gemini funcionando.';});
 handle('list-models',()=>listModels({key:read().key}));
-async function confirmMcpWrite(profile, tool, args) {
+let pendingConfirmation;
+function confirmMcpWrite(profile, tool, args, scheduleTime) {
  const parameters = JSON.stringify(args, null, 2).replace(/[\p{Cf}]/gu,
   character => '\\u{' + character.codePointAt(0).toString(16) + '}');
  if (parameters.length > 12000) throw new Error('A alteração tem parâmetros demais para revisar. Divida a solicitação.');
- const {response} = await dialog.showMessageBox(win, {
-  type: 'question', title: 'Confirmar alteração no MCP',
-  message: 'Executar ' + tool.name + ' em ' + profile.name + '?',
-  detail: 'Servidor: ' + new URL(profile.mcpUrl).origin + '\n\nParâmetros que serão enviados:\n' + parameters,
-  buttons: ['Cancelar', 'Executar alteração'], defaultId: 0, cancelId: 0, noLink: true
+ if (pendingConfirmation) throw new Error('Há outra confirmação aguardando resposta.');
+ const id = randomUUID();
+ return new Promise(resolve => {
+  const finish = approved => {
+   clearTimeout(timeout);
+   pendingConfirmation = null;
+   broadcast('mcp-confirm-ended', id);
+   resolve(approved);
+  };
+  const timeout = setTimeout(() => finish(false), 120000);
+  pendingConfirmation = {id, finish};
+  broadcast('mcp-confirm', {id, tool:tool.name, project:profile.name,
+   server:new URL(profile.mcpUrl).origin, parameters, scheduleTime});
  });
- return response === 1;
 }
+handle('mcp-confirm-response', (id, approved) => {
+ if (pendingConfirmation && pendingConfirmation.id === id) pendingConfirmation.finish(approved === true);
+});
 handle('chat',async input=>{
  const text=typeof input==='string'?input:input?.text;let privateMessage=Boolean(input?.private);
- if(chatBusy)throw new Error('Aguarde a resposta atual.');if(typeof text!=='string'||!text.trim()||text.length>24000)throw new Error('Digite uma mensagem de até 24 mil caracteres.');
+ if(chatBusy || openingChat || scheduleBusy)throw new Error('Aguarde a operação atual.');if(typeof text!=='string'||!text.trim()||text.length>24000)throw new Error('Digite uma mensagem de até 24 mil caracteres.');
  stopMotion();let responseReady=false;chatBusy=true;broadcast('pet-state','thinking');
  try {
  const intent = privateMessage || input?.mcp ? null : accountIntent(text);
@@ -198,17 +223,18 @@ handle('chat',async input=>{
   if (!data.googleTokens) throw new Error('Conecte sua conta em Ajustes → Conta Google → Conexão para consultar o Gmail ou a agenda.');
   accountResult = await lookupAccount(google, intent, text);
  }
- const mcpId=useMcp?(typeof input.mcpId==='string'?input.mcpId:mcp.selected):null;
+ const mcpIds = useMcp ? (Array.isArray(input.mcpIds) ? [...new Set(input.mcpIds)] :
+  [typeof input.mcpId === 'string' ? input.mcpId : mcp.selected]) : [];
  if (useMcp) {
+  if (!mcpIds.length || mcpIds.length > 20 || mcpIds.some(id => typeof id !== 'string')) throw new Error('Selecione os projetos MCP para esta mensagem.');
   privateMessage = true;
-  const profile = mcp.config(mcpId);
-  project = await mcp.connection(mcpId).prepared({
-   confirmWrite: (tool, args) => confirmMcpWrite(profile, tool, args)
-  });
+  const profiles = mcpIds.map(id => mcp.config(id));
+  project = await prepareProjects(mcp, profiles, confirmMcpWrite);
  }
- const scope = privateMessage ? (useMcp ? 'mcp:' + mcpId : intent ? 'google:lookup' : 'google') : undefined;
+ // A response spanning several projects only returns to Gemini with that same selection.
+ const scope = privateMessage ? (useMcp ? projectScope(project.scopeIds) : intent ? 'google:lookup' : 'google') : undefined;
  const history = [...conversation.messages, {role:'user',text:text.trim(),private:privateMessage,...(scope?{scope}:{})}];
- const messages = useMcp ? projectMessages(history, mcpId) :
+ const messages = useMcp ? projectMessages(history, project.scopeIds) :
   history.filter(message => message.scope !== 'google:lookup' && !String(message.scope || '').startsWith('mcp:'));
  const result = accountResult || await gemini({key:data.key,model:data.model,messages,
   webSearch:!privateMessage&&data.webSearch&&input?.webSearch!==false,includeImages:data.includeImages,
@@ -219,13 +245,22 @@ handle('chat',async input=>{
    const reason = error.message === 'Alteração cancelada.' ? 'Uma alteração posterior foi cancelada.' : 'A resposta ficou incompleta.';
    return {text: 'Alterações realizadas: ' + completedChanges.join(', ') + '. ' + reason, mcpTools: completedChanges};
   });
- if(useMcp)result.mcpName=mcp.config(mcpId).name;
+ if (useMcp) {
+  result.mcpName = project.names.join(', ');
+  if (project.unavailable.length) result.text += '\n\nProjetos indisponíveis: ' + project.unavailable.join(', ') + '.';
+ }
  const updated={...conversation,title:conversation.messages.length?conversation.title:titleFromText(text),updatedAt:new Date().toISOString(),messages:[...history,{role:'model',...result,private:privateMessage,...(scope?{scope}:{})}]};
  await save({conversations:read().conversations.map(c=>c.id===conversation.id?updated:c)});responseReady=true;return{...result,conversationId:conversation.id};
  }finally{chatBusy=false;if(responseReady)showMotion('jumping');else stopMotion();}
 });
 handle('clear-history',async()=>{if(chatBusy)throw new Error('Aguarde a resposta antes de apagar o histórico.');const choice=await dialog.showMessageBox(win,{type:'question',message:'Limpar as mensagens da conversa atual?',buttons:['Cancelar','Limpar'],defaultId:0,cancelId:0});if(choice.response===1)await save({conversations:read().conversations.map(c=>c.id===read().activeConversationId?{...c,messages:[],updatedAt:new Date().toISOString()}:c)});return status();});
-handle('new-conversation',async()=>{if(chatBusy)throw new Error('Aguarde a resposta atual.');const c=createConversation();await save({conversations:[c,...read().conversations],activeConversationId:c.id});return status();});
+async function newConversation() {
+ if (chatBusy) throw new Error('Aguarde a resposta atual.');
+ const c = createConversation();
+ await save({conversations:[c,...read().conversations],activeConversationId:c.id});
+ return status();
+}
+handle('new-conversation',newConversation);
 handle('select-conversation',async id=>{if(chatBusy)throw new Error('Aguarde a resposta atual.');getConversation(read(),id);await save({activeConversationId:id});return status();});
 handle('rename-conversation',async(id,title)=>{getConversation(read(),id);if(typeof title!=='string'||!title.trim()||title.length>100)throw new Error('Use um título de até 100 caracteres.');await save({conversations:read().conversations.map(c=>c.id===id?{...c,title:title.trim()}:c)});return status();});
 handle('delete-conversation',async id=>{if(chatBusy)throw new Error('Aguarde a resposta atual.');const c=getConversation(read(),id);const choice=await dialog.showMessageBox(win,{type:'question',message:`Excluir a conversa “${c.title}” deste computador?`,buttons:['Cancelar','Excluir'],defaultId:0,cancelId:0});if(choice.response!==1)return status();let conversations=read().conversations.filter(c=>c.id!==id);if(!conversations.length)conversations=[createConversation()];await save({conversations,activeConversationId:read().activeConversationId===id?conversations[0].id:read().activeConversationId});return status();});
@@ -334,6 +369,70 @@ async function workTick() {
   workTickBusy = false;
  }
 }
+let scheduleQueue = Promise.resolve(), scheduleBusy = false;
+const schedules = () => read().mcpSchedules || [];
+function changeSchedules(change) {
+ const result = scheduleQueue.then(async () => {
+  const next = change(schedules());
+  if (!next) return;
+  await save({mcpSchedules:next});
+  broadcast('schedules-changed');
+  return next;
+ });
+ scheduleQueue = result.catch(() => {});
+ return result;
+}
+function scheduleList() {
+ return schedules().map(({authorization, ...row}) => {
+  const profile = read().mcpProfiles.find(item => item.id === row.profileId);
+  return {...row, project:profile?.name || 'Projeto removido', available:Boolean(profile && scheduleTool(profile))};
+ });
+}
+handle('schedules-list', scheduleList);
+handle('schedule-create', async input => {
+ const profile = mcp.config(input?.profileId);
+ const row = scheduleDraft(profile, input);
+ if (!await confirmMcpWrite(profile, {name:metricsTool}, row.args, row.time)) return false;
+ if (scheduleDraft(mcp.config(row.profileId), input).authorization !== row.authorization) {
+  throw new Error('A autorização mudou durante a revisão. Crie o agendamento novamente.');
+ }
+ await changeSchedules(rows => {
+  if (rows.length >= 20) throw new Error('Exclua um agendamento para cadastrar outro.');
+  if (rows.some(item => item.profileId === row.profileId && item.time === row.time && item.args.canal === row.args.canal)) {
+   throw new Error('Já existe um agendamento com esse projeto, canal e horário.');
+  }
+  return [...rows, row];
+ });
+ return true;
+});
+handle('schedule-remove', id => changeSchedules(rows => rows.filter(row => row.id !== id)).then(scheduleList));
+async function checkSchedules(now = new Date()) {
+ if (scheduleBusy || chatBusy || quitting || !schedules().length) return;
+ scheduleBusy = true;
+ try {
+  for (const row of schedules()) {
+   if (quitting) break;
+   const day = scheduleDue(row, now);
+   if (!day) continue;
+   // Persist the attempt first so a crash or ambiguous network error cannot repeat the write.
+   const reserved = await changeSchedules(rows => rows.some(item => item.id === row.id && item.lastDay !== day) ?
+    rows.map(item => item.id === row.id ? {...item,lastDay:day,lastStatus:'started'} : item) : null);
+   if (!reserved || quitting) continue;
+   let lastStatus;
+   try {
+    lastStatus = read().mcpProfiles.some(profile => profile.id === row.profileId) ? await runSchedule(mcp, row) : 'blocked';
+   } catch {
+    lastStatus = 'error';
+   }
+   await changeSchedules(rows => rows.map(item => item.id === row.id ? {...item,lastStatus} : item));
+  }
+ } catch (error) {
+  console.error(redactError(error));
+ } finally {
+  scheduleBusy = false;
+ }
+}
+
 handle('daily-overview', () => {
  if (!dailyRequest) dailyRequest = dailyOverview({google, mcp, data:read(), taskProjects:getTaskProjects()})
   .finally(() => { dailyRequest = null; });
@@ -350,8 +449,8 @@ handle('personal-action', async (id, action) => {
 handle('check-update', () => updates.check());
 handle('install-update', () => updates.install());
 handle('events',()=>google.events());handle('emails',q=>{if(typeof q!=='string')throw new Error('Busca inválida.');return google.emails(q);});
-handle('open-link',open);handle('panel',tab=>showPanel(['chat','agenda','emails','memory','settings','daily','personal'].includes(tab)?tab:'chat'));
-handle('hide-panel',collapse);handle('pet-menu',petMenu);handle('toggle-panel',()=>expanded?collapse():showPanel(read().key?'chat':'settings'));
+handle('open-link',open);handle('panel',tab=>showPanel(['chat','agenda','emails','memory','settings','daily','personal','schedules'].includes(tab)?tab:'chat'));
+handle('hide-panel',collapse);handle('pet-menu',petMenu);handle('toggle-panel',()=>expanded?collapse():openFreshChat());
 handle('focus-action',async action=>{await save({focusTimer:focusAction(read(),action)});broadcast('focus-update',focusView(read()));return focusView(read());});
 handle('play-motion',playMotion);
 handle('begin-gesture',mode=>beginGesture(mode));handle('end-gesture',endGesture);
@@ -374,7 +473,8 @@ app.whenReady().then(async()=>{
  win.webContents.setWindowOpenHandler(({url})=>{open(url).catch(()=>{});return{action:'deny'};});
  win.webContents.on('will-navigate',e=>e.preventDefault());win.webContents.session.setPermissionRequestHandler((_wc,_p,callback)=>callback(false));
  win.webContents.on('context-menu',(_event,params)=>{const items=[];if(params.isEditable)items.push({role:'undo',label:'Desfazer'},{role:'redo',label:'Refazer'},{type:'separator'},{role:'cut',label:'Recortar'},{role:'copy',label:'Copiar'},{role:'paste',label:'Colar'},{role:'selectAll',label:'Selecionar tudo'});else if(params.selectionText)items.push({role:'copy',label:'Copiar'});if(items.length)Menu.buildFromTemplate(items).popup({window:win});});
- win.on('close',e=>{if(!quitting&&!smoke){e.preventDefault();win.hide();}});
+ win.webContents.on('did-start-loading', () => pendingConfirmation?.finish(false));
+ win.on('close',e=>{if(!quitting&&!smoke){e.preventDefault();collapse();win.hide();}});
  win.on('move',()=>{if(applyingLayout||!liveLayout)return;const b=win.getBounds(),dx=b.x-liveLayout.bounds.x,dy=b.y-liveLayout.bounds.y;if(!dx&&!dy)return;petRect={...petRect,x:petRect.x+dx,y:petRect.y+dy};liveLayout={...liveLayout,bounds:b,pet:{...petRect},panel:liveLayout.panel?{...liveLayout.panel,x:liveLayout.panel.x+dx,y:liveLayout.panel.y+dy}:null};if(!smoke){clearTimeout(moveTimer);moveTimer=setTimeout(()=>saveAnchor().catch(()=>{}),400);}});
  win.on('blur',()=>{if(gesture&&!smoke)endGesture().catch(()=>{});});
  await win.loadFile(path.join(__dirname,'index.html'));resizeWindow();
@@ -461,7 +561,7 @@ app.whenReady().then(async()=>{
    const localToday = [today.getFullYear(), today.getMonth()+1, today.getDate()]
     .map((value, index) => String(value).padStart(index ? 2 : 4, '0')).join('-');
    for (const [index, id] of dailyIds.entries()) {
-    const tool = index === 1 ? {...dailyTool, name:'list_tasks'} : dailyTool;
+    const tool = index === 1 ? {...dailyTool, name:'tasks_list'} : dailyTool;
     await mcp.update(id, {mcpConnected:true,mcpTools:[tool],mcpAllowed:index === 2 ? [] : [tool.name]});
     const connection = mcp.connection(id);
     connection.tools = [tool];
@@ -476,13 +576,21 @@ app.whenReady().then(async()=>{
     }};
    }
    try {
+    const multiPicker = await win.webContents.executeJavaScript(
+     '(async()=>{renderState(await api.call("status"));$("mcp-picker").open=true;' +
+     'const choices=[...$("chat-mcp").querySelectorAll("input")];' +
+     'choices.forEach((input,index)=>{if(input.checked!==(index<2))input.click();});' +
+     'const enabled=choices.length===3&&queryMcpIds.length===2&&$("use-mcp").checked;' +
+     '$("mcp-picker").open=false;$("use-mcp").checked=false;return enabled;})()'
+    );
+    assert.equal(multiPicker,true);
     const verifiedDaily = await win.webContents.executeJavaScript(
      '(async()=>{const before=(await api.call("status")).history.length;const button=$("open-daily");' +
      'await button.onclick();const card=$("daily-overview"), text=card.textContent;' +
      'const buttonWorks=!card.hidden&&button.getAttribute("aria-expanded")==="true"&&' +
      '$("daily-content").querySelectorAll("h3").length===3&&text.includes("Reunião de revisão")&&' +
      'text.includes("Relatório da Aurora")&&text.includes("Vence hoje")&&' +
-     'text.includes("Indisponíveis: Indisponível")&&!text.includes("Sem permissão")&&' +
+     'text.includes("Indisponíveis: Indisponível")&&text.includes("Sem listagem de tarefas autorizada: Sem permissão")&&' +
      '!text.includes("Ocultar concluída")&&text.indexOf("Revisar proposta")<text.indexOf("Enviar materiais");' +
      '$("close-daily").click();const focus=card.hidden&&document.activeElement===button;' +
      '$("message").value="O que eu tenho para hoje?";await $("chat-form").onsubmit({preventDefault(){}});' +
@@ -519,10 +627,12 @@ app.whenReady().then(async()=>{
      assert.equal(installs, 0);
      await win.webContents.executeJavaScript("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
      await fs.writeFile(path.join(qaDir, 'Aluguito-meu-dia-atualizacao.png'), (await win.webContents.capturePage()).toPNG());
-     const confirmUpdate = "(async()=>{const confirm=window.confirm;try{window.confirm=()=>%s;await $('daily-install-update').onclick();}finally{window.confirm=confirm;}})()";
-     await win.webContents.executeJavaScript(confirmUpdate.replace('%s', 'false'));
+     const confirmUpdate = "(async()=>{const response=$('daily-install-update').onclick();" +
+      "if(!$('action-confirmation').open)throw new Error('A confirmação visual não abriu.');" +
+      "$('action-confirmation').close('%s');await response;})()";
+     await win.webContents.executeJavaScript(confirmUpdate.replace('%s', 'cancel'));
      assert.equal(installs, 0);
-     await win.webContents.executeJavaScript(confirmUpdate.replace('%s', 'true'));
+     await win.webContents.executeJavaScript(confirmUpdate.replace('%s', 'approve'));
      assert.equal(installs, 1);
     } finally {
      updates = originalUpdater;
@@ -560,6 +670,44 @@ app.whenReady().then(async()=>{
   );
   assert.equal(selectionSaved, true);
   assert.equal(mcp.config(profileId).mcpTokens.access_token,'fake-mcp');
+  const approval = confirmMcpWrite(mcp.config(profileId), {name:metricsTool}, {canal:'canal-teste'});
+  const approvalRendered = await win.webContents.executeJavaScript(
+   "(async()=>{for(let i=0;i<50&&!$('action-confirmation').open;i++)await new Promise(r=>setTimeout(r,20));" +
+   "return $('action-confirmation').open&&$('confirmation-server').textContent.includes('example.com')&&" +
+   "$('confirmation-parameters').textContent.includes('canal-teste');})()"
+  );
+  assert.equal(approvalRendered,true);
+  await fs.writeFile(path.join(qaDir,'Aluguito-confirmacao-mcp.png'),(await win.webContents.capturePage()).toPNG());
+  await win.webContents.executeJavaScript("document.querySelector('#action-confirmation [value=cancel]').click()");
+  assert.equal(await approval,false);
+  const scheduled = await win.webContents.executeJavaScript(
+   "(async()=>{openSettings('schedules');$('schedule-time').value='10:00';$('schedule-channel').value='canal-teste';" +
+   "const saved=$('schedule-form').onsubmit({preventDefault(){}});" +
+   "for(let i=0;i<50&&!$('action-confirmation').open;i++)await new Promise(r=>setTimeout(r,20));" +
+   "if(!$('confirmation-message').textContent.includes('10:00'))return false;" +
+   "$('confirmation-accept').click();await saved;" +
+   "return $('schedule-list').textContent.includes('canal-teste');})()"
+  );
+  assert.equal(scheduled,true);
+  await win.webContents.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+  await fs.writeFile(path.join(qaDir,'Aluguito-agendamentos.png'),(await win.webContents.capturePage()).toPNG());
+  const scheduledConnection = mcp.connection(profileId);
+  scheduledConnection.tools = mcp.config(profileId).mcpTools;
+  let executions = 0;
+  scheduledConnection.client = {close:async()=>{}, callTool:async input=>{
+   assert.deepEqual(input,{name:metricsTool,arguments:{canal:'canal-teste'}});
+   executions++;
+   return {structuredContent:{ok:true}};
+  }};
+  const scheduledDay = new Date(2026,11,3,10,0);
+  await checkSchedules(scheduledDay);
+  await store.load();
+  await checkSchedules(scheduledDay);
+  assert.equal(executions,1);
+  assert.equal(schedules()[0].lastStatus,'done');
+  await save({mcpSchedules:[]});
+  await scheduledConnection.close();
+
   await mcp.update(profileId,{mcpUrl:'',mcpConnected:false,mcpTools:[],mcpAllowed:[],mcpTokens:null});
   await save({memory:memoryValue({text:'# Memória de teste',enabled:true})});await store.load();assert.equal(read().memory.text,'# Memória de teste');assert.equal(read().namePromptSeen,true);assert.equal(read().key,marker);await save({memory:memoryValue({text:'',enabled:false})});
   await win.webContents.executeJavaScript('$("focus-quick").onclick()');
@@ -583,7 +731,12 @@ app.whenReady().then(async()=>{
    await win.webContents.executeJavaScript("document.getElementById('talk').click()");
    for (let attempt = 0; attempt < 30 && expanded === previous; attempt++) await pause(20);
   }
+  const previousChat = getConversation(read());
+  assert.ok(previousChat.messages.length);
   await activatePet();assert.equal(expanded,false);await activatePet();assert.equal(expanded,true);
+  assert.notEqual(read().activeConversationId, previousChat.id);
+  assert.equal(getConversation(read()).messages.length, 0);
+  assert.equal(getConversation(read(),previousChat.id).messages.length, previousChat.messages.length);
   await setConversation('left',{width:340,height:420});await pause(30);assert.equal(await win.webContents.executeJavaScript('(()=>{const p=document.getElementById("conversation-panel");return p.scrollWidth<=p.clientWidth})()'),true);await setConversation('left',{width:520,height:640});
   win.show();await new Promise(r=>setTimeout(r,400));
   await fs.writeFile(path.join(qaDir,'Aluguito-previa.png'),(await win.webContents.capturePage()).toPNG());
@@ -757,7 +910,7 @@ app.whenReady().then(async()=>{
      message.show();
     },
     beforeInstall: async () => {
-     if (chatBusy || mcp.pending || google.pending || gesture || workTickBusy) {
+     if (chatBusy || scheduleBusy || mcp.pending || google.pending || gesture || workTickBusy) {
       throw new Error('Aguarde a operação atual terminar e tente reiniciar de novo.');
      }
      await store.flush();
@@ -769,7 +922,8 @@ app.whenReady().then(async()=>{
   }
   personalInterval=setInterval(personalTick,5000);personalTick();
   workInterval=setInterval(workTick,5*60000);workTick();
+  scheduleInterval=setInterval(checkSchedules,15000);checkSchedules();
  }
 }).catch(e=>{console.error(redactError(e));app.exit(1);});}
-app.on('before-quit',event=>{if(!quitting&&store){event.preventDefault();quitting=true;clearInterval(focusInterval);clearInterval(personalInterval);clearInterval(workInterval);clearInterval(updateInterval);stopMotion();clearTimeout(moveTimer);clearInterval(gestureTimer);clearTimeout(gestureTimeout);Promise.all([store.flush().catch(()=>{}),mcp?.close().catch(()=>{})]).finally(()=>app.quit());}});
+app.on('before-quit',event=>{if(!quitting&&store){event.preventDefault();quitting=true;pendingConfirmation?.finish(false);clearInterval(scheduleInterval);clearInterval(focusInterval);clearInterval(personalInterval);clearInterval(workInterval);clearInterval(updateInterval);stopMotion();clearTimeout(moveTimer);clearInterval(gestureTimer);clearTimeout(gestureTimeout);Promise.all([store.flush().catch(()=>{}),mcp?.close().catch(()=>{})]).finally(()=>app.quit());}});
 app.on('window-all-closed',()=>{if(quitting)app.quit();});

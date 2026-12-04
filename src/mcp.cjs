@@ -14,10 +14,11 @@ function toolAccess(tool) {
 }
 function taskListTool(profile, tools = profile.mcpTools || []) {
  if (!profile.mcpConnected) return undefined;
- return ['listar_tarefas', 'list_tasks'].map(name => tools.find(tool => tool.name === name &&
-  profile.mcpAllowed?.includes(name) && toolAccess(tool) === 'read')).find(Boolean);
+ return tools.find(tool => /^(?:listartarefas|listtasks|taskslist|tarefaslistar)$/.test(
+  tool.name.toLowerCase().replace(/[^a-z]/g, '')) &&
+  profile.mcpAllowed?.includes(tool.name) && toolAccess(tool) === 'read');
 }
-function functionName(name){return'mcp_'+crypto.createHash('sha256').update(name).digest('hex').slice(0,8)+'_'+name.replace(/[^a-zA-Z0-9_]/g,'_').slice(0,45);}
+function functionName(name,namespace=''){return'mcp_'+crypto.createHash('sha256').update(namespace ? namespace+'\0'+name : name).digest('hex').slice(0,8)+'_'+name.replace(/[^a-zA-Z0-9_]/g,'_').slice(0,45);}
 class McpConnection{
  constructor({read,save,open,port=35691}){this.read=read;this.save=save;this.open=open;this.port=port;this.client=null;this.pending=false;this.tools=[];this.redirectUrl=`http://127.0.0.1:${port}/mcp/oauth/callback`;}
  async close(){if(this.client)await this.client.close().catch(()=>{});this.client=null;}
@@ -41,6 +42,7 @@ class McpConnection{
   if(this.pending)throw new Error('A conexão MCP já está em andamento.');if(!this.read().mcpUrl)throw new Error('Configure o endereço MCP em Ajustes.');
   this.pending=true;await this.close();let server,timer,callback;
   const state=crypto.randomBytes(24).toString('hex');
+  let authorizedNow = false;
   try{
    if(interactive){
     let resolveCode,rejectCode;callback=new Promise((resolve,reject)=>{resolveCode=resolve;rejectCode=reject;});callback.catch(()=>{});
@@ -54,10 +56,10 @@ class McpConnection{
    }
    const provider=this.provider(interactive,state);let client=new Client({name:'Aluguito',version:'0.2.3'},{capabilities:{}}),transport=this.transport(provider);
    try{await client.connect(transport,{timeout:20000});}
-   catch(error){if(!interactive||!(error instanceof UnauthorizedError||error.code===401)){await client.close().catch(()=>{});throw error;}const code=await callback;await transport.finishAuth(code);await client.close().catch(()=>{});client=new Client({name:'Aluguito',version:'0.2.3'},{capabilities:{}});transport=this.transport(provider);await client.connect(transport,{timeout:20000});}
+   catch(error){if(!interactive||!(error instanceof UnauthorizedError||error.code===401)){await client.close().catch(()=>{});throw error;}const code=await callback;await transport.finishAuth(code);authorizedNow=true;await client.close().catch(()=>{});client=new Client({name:'Aluguito',version:'0.2.3'},{capabilities:{}});transport=this.transport(provider);await client.connect(transport,{timeout:20000});}
    this.client=client;let cursor,tools=[];do{const page=await client.listTools(cursor?{cursor}:{},{timeout:20000});tools.push(...page.tools);cursor=page.nextCursor;}while(cursor&&tools.length<100);
    this.tools=tools.slice(0,100).filter(t=>JSON.stringify(t.inputSchema||{}).length<=24000).map(t=>({name:t.name,description:String(t.description||'').slice(0,1600),inputSchema:t.inputSchema||{type:'object'},annotations:t.annotations||{}}));
-   await this.save({mcpTools:this.tools,mcpConnected:true});return this.tools;
+   await this.save({mcpTools:this.tools,mcpConnected:true,...(authorizedNow && {mcpAuthorizationEpoch:crypto.randomUUID()})});return this.tools;
   }catch(error){await this.close();if(interactive)await this.save({mcpConnected:false});if(/registration|client registration|client_id/i.test(error.message))throw new Error('O servidor exige um ID de aplicativo OAuth. Cadastre o Aluguito no seu provedor, use o retorno http://127.0.0.1:35691/mcp/oauth/callback e informe o ID em Ajustes.');if(/Unauthorized|401/.test(error.message))throw new Error('O MCP precisa de autorização. Use Conectar MCP em Ajustes.');throw error;}
   finally{clearTimeout(timer);server?.close();this.pending=false;}
  }
@@ -95,7 +97,7 @@ class McpConnection{
   }
   return result.structuredContent ?? result.content ?? [];
  }
- async prepared({confirmWrite = async () => false} = {}) {
+ async prepared({confirmWrite = async () => false, namespace = ''} = {}) {
   await this.ensureConnected();
   const client = this.client;
   const allowed = new Set(this.read().mcpAllowed || []);
@@ -103,10 +105,10 @@ class McpConnection{
   if (!selected.length) throw new Error('Selecione ferramentas do MCP em Ajustes e salve.');
   const completedChanges = [];
   const execute = async (name, args) => {
-   const tool = selected.find(item => functionName(item.name) === name);
+   const tool = selected.find(item => functionName(item.name, namespace) === name);
    if (!tool) throw new Error('Ferramenta MCP não autorizada.');
    const access = toolAccess(tool);
-   const stillAllowed = () => this.client === client && (this.read().mcpAllowed || []).includes(tool.name) &&
+   const stillAllowed = () => this.client === client && this.read().mcpConnected && (this.read().mcpAllowed || []).includes(tool.name) &&
     this.tools.some(current => current.name === tool.name && toolAccess(current) === access);
    if (!stillAllowed()) throw new Error('Ferramenta MCP não autorizada.');
    const parameters = structuredClone(args || {});
@@ -120,12 +122,12 @@ class McpConnection{
     result: JSON.stringify(result.structuredContent ?? result.content ?? []).slice(0, 30000)};
   };
   const declarations = selected.map(tool => ({
-   name: functionName(tool.name),
+   name: functionName(tool.name, namespace),
    description: (toolAccess(tool) === 'write' ? 'Altera dados e exige confirmação do usuário. ' : '') + tool.description,
    parametersJsonSchema: tool.inputSchema
   }));
   return {declarations, execute, completedChanges};
  }
- async disconnect(){const d=this.read(),tokens=d.mcpTokens,metadata=d.mcpDiscovery?.authorizationServerMetadata,clientId=d.mcpClientInformation?.client_id||d.mcpClientId;await this.close();await this.save({mcpTokens:null,mcpClientInformation:null,mcpDiscovery:null,mcpTools:[],mcpAllowed:[],mcpConnected:false});this.tools=[];if(tokens&&metadata?.revocation_endpoint&&(!tokens.issuer||tokens.issuer===metadata.issuer)){try{await fetch(mcpUrl(metadata.revocation_endpoint),{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:tokens.refresh_token||tokens.access_token,token_type_hint:tokens.refresh_token?'refresh_token':'access_token',...(clientId?{client_id:clientId}:{})}),signal:AbortSignal.timeout(5000)});}catch{/* Local authorization was removed; provider-side revocation may also be done in the account settings. */}}}
+ async disconnect(){const d=this.read(),tokens=d.mcpTokens,metadata=d.mcpDiscovery?.authorizationServerMetadata,clientId=d.mcpClientInformation?.client_id||d.mcpClientId;await this.close();await this.save({mcpTokens:null,mcpClientInformation:null,mcpDiscovery:null,mcpTools:[],mcpAllowed:[],mcpConnected:false,mcpAuthorizationEpoch:crypto.randomUUID()});this.tools=[];if(tokens&&metadata?.revocation_endpoint&&(!tokens.issuer||tokens.issuer===metadata.issuer)){try{await fetch(mcpUrl(metadata.revocation_endpoint),{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:tokens.refresh_token||tokens.access_token,token_type_hint:tokens.refresh_token?'refresh_token':'access_token',...(clientId?{client_id:clientId}:{})}),signal:AbortSignal.timeout(5000)});}catch{/* Local authorization was removed; provider-side revocation may also be done in the account settings. */}}}
 }
 module.exports={McpConnection,mcpUrl,canRead,toolAccess,functionName,taskListTool};

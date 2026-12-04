@@ -29,7 +29,7 @@ test('remote MCP OAuth verifies PKCE, refreshes the catalog without dropping OAu
 
 test('supported MCP changes preserve annotations and run only after approval and a fresh permission check', async () => {
  const names = ['criar_tarefa','mudar_status_tarefa','importar_posts_instagram','atualizar_metricas_instagram'];
- const data = {mcpAllowed: [...names, 'delete_post']};
+ const data = {mcpConnected:true,mcpAllowed: [...names, 'delete_post']};
  const connection = new McpConnection({read: () => data});
  const originalAnnotations = {readOnlyHint:false, destructiveHint:false, idempotentHint:false};
  connection.tools = [
@@ -59,4 +59,54 @@ test('supported MCP changes preserve annotations and run only after approval and
  }});
  await assert.rejects(revoked.execute(functionName(names[0]), args), /permissão do MCP mudou/);
  assert.equal(calls.length, names.length);
+});
+
+test('selected MCPs route duplicate tool names to the right project and isolate combined history',async()=>{
+ const {prepareProjects,projectScope,projectMessages} = require('../src/mcp-profiles.cjs');
+ const profiles = ['a','b','offline'].map(id=>({id,name:id,mcpConnected:id!=='offline',mcpAllowed:['list_tasks']}));
+ const tool = {name:'list_tasks',description:'Tarefas',inputSchema:{type:'object'},annotations:{readOnlyHint:true}};
+ const called = [];
+ const mcp = {connection(id) {
+  const connection = new McpConnection({read:()=>profiles.find(p=>p.id===id)});
+  connection.tools = [tool];
+  connection.client = {callTool:async call=>{called.push([id,call.name]);return {structuredContent:{id}};}};
+  return connection;
+ }};
+ const combined = await prepareProjects(mcp,profiles,()=>false);
+ assert.deepEqual(combined.unavailable,['offline']);
+ assert.deepEqual(combined.scopeIds,['a','b']);
+ assert.equal(new Set(combined.declarations.map(tool=>tool.name)).size,2);
+ for (const tool of combined.declarations) await combined.execute(tool.name,{});
+ assert.deepEqual(called,[['a','list_tasks'],['b','list_tasks']]);
+ const history = [{text:'combined',private:true,scope:projectScope(['a','b'])},{text:'single',private:true,scope:projectScope('a')}];
+ assert.deepEqual(projectMessages(history,['b','a']).map(row=>row.text),['combined']);
+ assert.deepEqual(projectMessages(history,'a').map(row=>row.text),['single']);
+});
+
+test('metric schedules bind the approved endpoint and authorization and run inside the daily time window',async()=>{
+ const {metricsTool,scheduleDraft,scheduleDue,runSchedule} = require('../src/mcp-schedules.cjs');
+ const tool = {name:metricsTool,inputSchema:{type:'object',required:['canal'],properties:{canal:{type:'string'}}},annotations:{readOnlyHint:false}};
+ const profile = {id:'a',mcpConnected:true,mcpUrl:'https://example.com/mcp',mcpTools:[tool],mcpAllowed:[metricsTool]};
+ const row = scheduleDraft(profile,{time:'09:30',channel:'canal-teste'});
+ assert.throws(()=>scheduleDraft(profile,{time:'24:00',channel:'teste'}),/horário/);
+ assert.throws(()=>scheduleDraft(profile,{time:'09:30',channel:''}),/canal/);
+ assert.equal(scheduleDue(row,new Date(2026,11,3,9,29)),null);
+ const today = scheduleDue(row,new Date(2026,11,3,9,30));
+ assert.equal(today,'2026-12-03');
+ assert.equal(scheduleDue({...row,lastDay:today},new Date(2026,11,3,9,33)),null);
+ assert.equal(scheduleDue(row,new Date(2026,11,3,9,35)),null);
+ assert.equal(scheduleDue({...row,lastDay:today},new Date(2026,11,4,9,30)),'2026-12-04');
+ let invoked = 0;
+ const connection = new McpConnection({read:()=>profile});
+ connection.tools = [tool];
+ connection.client = {callTool:async args=>{
+  assert.deepEqual(args,{name:metricsTool,arguments:{canal:'canal-teste'}});
+  invoked++;
+  return {};
+ }};
+ const mcp = {config:()=>profile,connection:()=>connection};
+ assert.equal(await runSchedule(mcp,row),'done');
+ profile.mcpAuthorizationEpoch='new-login';
+ assert.equal(await runSchedule(mcp,row),'blocked');
+ assert.equal(invoked,1);
 });

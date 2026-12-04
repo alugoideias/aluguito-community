@@ -79,7 +79,7 @@
     </form>
   </section>
   <p id="personal-status" class="hint" role="status"></p>
-</section></div><form id="chat-form" class="composer"><label class="sr-only" for="message">Sua mensagem</label><textarea id="message" rows="2" maxlength="24000" placeholder="Escreva sua mensagem"></textarea><div class="composer-bottom"><div class="query-modes"><label class="web-toggle"><input id="use-web" type="checkbox" aria-label="Pesquisar na web"><span class="web-label">Pesquisar na web</span><span class="web-label-compact" aria-hidden="true">Web</span></label><label class="web-toggle"><input id="use-mcp" type="checkbox" disabled> Usar projeto MCP</label><label class="sr-only" for="chat-mcp">MCP para esta solicitação</label><select id="chat-mcp" aria-label="MCP para esta solicitação"></select></div><button type="submit" id="send" class="primary">Enviar</button></div><p id="chat-status" class="hint">Respostas com Gemini</p></form></section>
+</section></div><form id="chat-form" class="composer"><label class="sr-only" for="message">Sua mensagem</label><textarea id="message" rows="2" maxlength="24000" placeholder="Escreva sua mensagem"></textarea><div class="composer-bottom"><div class="query-modes"><label class="web-toggle"><input id="use-web" type="checkbox" aria-label="Pesquisar na web"><span class="web-label">Pesquisar na web</span><span class="web-label-compact" aria-hidden="true">Web</span></label><label class="web-toggle"><input id="use-mcp" type="checkbox" disabled> Usar MCPs</label><details id="mcp-picker" class="mcp-picker"><summary id="mcp-picker-label">Projetos</summary><div id="chat-mcp" class="mcp-picker-list" role="group" aria-label="Projetos para esta mensagem"></div></details></div><button type="submit" id="send" class="primary">Enviar</button></div><p id="chat-status" class="hint">Respostas com Gemini</p></form></section>
 <div id="history-backdrop" class="history-backdrop" hidden aria-hidden="true"></div><aside id="history-drawer" class="history-drawer" hidden aria-label="Histórico de conversas"><div class="section-head"><h2>Conversas</h2><button id="history-close" class="icon-button" type="button" aria-label="Fechar lista de conversas" title="Fechar lista">×</button></div><label class="sr-only" for="history-search">Buscar conversa</label><input id="history-search" placeholder="Buscar pelo título"><div id="conversation-list" class="conversation-list"></div></aside></main>
 <div id="settings" class="settings-overlay" hidden>
 <div class="settings-dialog" id="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
@@ -93,6 +93,7 @@
     <button type="button" role="tab" id="tab-mcp" aria-controls="settings-mcp" aria-selected="false" tabindex="-1">Integrações</button>
     <button type="button" role="tab" id="tab-my-data" aria-controls="settings-my-data" aria-selected="false" tabindex="-1">Meus dados</button>
     <button type="button" role="tab" id="tab-appearance" aria-controls="settings-appearance" aria-selected="false" tabindex="-1">Aparência</button>
+    <button type="button" role="tab" id="tab-schedules" aria-controls="settings-schedules" aria-selected="false" tabindex="-1">Agendamentos</button>
     <button type="button" role="tab" id="tab-system" aria-controls="settings-system" aria-selected="false" tabindex="-1">Sobre</button>
   </div>
 <div class="settings-detail">
@@ -134,6 +135,21 @@
 <p class="hint">Entre 8h e 20h, o Aluguito pode andar, pular ou voar no lugar enquanto a conversa está recolhida e o Pomodoro está em pausa.</p>
 <details><summary>Importar outra skin</summary><label for="skin-name">Nome da nova skin</label><input form="settings-form" id="skin-name" maxlength="60" placeholder="Nome da skin"><div class="actions"><button type="button" id="import-skin" class="quiet">Importar PNG ou WebP</button></div></details>
 </section>
+<section class="settings-group" id="settings-schedules" role="tabpanel" aria-labelledby="tab-schedules" tabindex="0" hidden>
+  <h2>Atualizar métricas do Instagram</h2>
+  <p class="hint">Agende uma atualização diária. O Aluguito precisa estar aberto no horário escolhido, mesmo que o mascote esteja oculto.</p>
+  <p id="schedule-info" class="hint" hidden>Ative a ferramenta atualizar_metricas_instagram em Integrações e salve os ajustes.</p>
+  <form id="schedule-form" hidden>
+    <label for="schedule-profile">Projeto MCP</label><select id="schedule-profile" required></select>
+    <div class="settings-fields">
+      <div><label for="schedule-channel">Canal</label><input id="schedule-channel" maxlength="160" placeholder="Nome do canal"></div>
+      <div><label for="schedule-time">Horário diário</label><input id="schedule-time" type="time" required></div>
+    </div>
+    <div class="actions"><button id="schedule-submit" class="primary" type="submit">Revisar agendamento</button></div>
+  </form>
+  <h3>Agendamentos salvos</h3>
+  <ul id="schedule-list" class="daily-items"></ul>
+</section>
 <section class="settings-group" id="settings-system" role="tabpanel" aria-labelledby="tab-system" tabindex="0" hidden>
 <h2>Windows e dados</h2><label class="check"><input form="settings-form" type="checkbox" id="start-login"> Abrir ao entrar no Windows</label>
 <div class="actions"><button type="button" id="clear-history" class="link-button">Limpar conversa atual</button></div>
@@ -155,5 +171,19 @@
 </div>
 </div>
 </section>
+<dialog id="action-confirmation" class="action-confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+  <form method="dialog">
+    <header><h2 id="confirmation-title"></h2></header>
+    <div class="confirmation-content">
+      <p id="confirmation-message"></p>
+      <p id="confirmation-server" class="hint" hidden></p>
+      <pre id="confirmation-parameters" hidden></pre>
+    </div>
+    <footer>
+      <button type="submit" value="cancel" class="quiet" autofocus>Cancelar</button>
+      <button id="confirmation-accept" type="submit" value="approve" class="primary"></button>
+    </footer>
+  </form>
+</dialog>
 <footer class="companion"><button id="talk" class="pet-button" title="Abrir conversa" aria-label="Abrir conversa"><span class="pet-frame"><span class="pet-art"><img id="sprite" src="../assets/aluguito.png" alt="Aluguito"><canvas id="pet-animation" width="192" height="208" aria-hidden="true" hidden></canvas></span></span></button><div id="pet-toast" role="status" aria-atomic="true"></div><div class="companion-actions" role="group" aria-label="Ações do Aluguito"><button id="focus-quick" title="Iniciar Pomodoro" aria-label="Iniciar Pomodoro"><img class="pet-apple" src="../assets/pomodoro-apple.png" width="22" height="22" alt=""></button><button id="pet-menu" title="Opções do Aluguito" aria-label="Opções do Aluguito"><span class="pet-dots" aria-hidden="true"></span></button></div></footer>
 </div><script src="../assets/vendor/marked.js"></script><script src="../assets/vendor/purify.js"></script><script src="rich.js"></script><script src="renderer.js"></script><script src="pet-animation.js"></script><script src="companion.js"></script></body></html>
