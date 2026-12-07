@@ -32,7 +32,8 @@ const idleStates = ['idle', 'waving', 'thinking'];
 function syncPetAnimation() {
  clearInterval(animationTick);
  const coffee = petState === 'coffee';
- const draw = coffee ? petAnimation?.coffee : idleStates.includes(petState) && petAnimation?.idle;
+ const expressions = petAnimation?.idleStates || idleStates;
+ const draw = coffee ? petAnimation?.coffee : expressions.includes(petState) && petAnimation?.idle;
  const spriteFrame = !draw || (reducedMotion.matches && !coffee);
  animationCanvas.hidden = spriteFrame && !petAnimation?.frame;
  if (spriteFrame) return;

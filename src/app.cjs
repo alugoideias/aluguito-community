@@ -798,10 +798,13 @@ app.whenReady().then(async()=>{
   assert.equal(scientistWorks,true);
   await win.webContents.executeJavaScript("window.aluguito.call('select-skin','frontal')");
   const frontalWorks = await win.webContents.executeJavaScript(
-   '(async()=>{for(let n=0;n<40;n++){if(skinData?.id==="frontal"&&petAnimation?.coffee&&sprite.complete)break;' +
-   'await new Promise(r=>setTimeout(r,50));}if(skinData?.id!=="frontal"||!petAnimation?.coffee||!sprite.naturalWidth)return false;' +
+   '(async()=>{for(let n=0;n<40;n++){if(skinData?.id==="frontal"&&petAnimation?.idle&&sprite.complete)break;' +
+   'await new Promise(r=>setTimeout(r,50));}if(skinData?.id!=="frontal"||!petAnimation?.idle||!sprite.naturalWidth)return false;' +
    'if(reducedMotion.matches)return false;' +
-   'for(const motion of ["idle","waving","thinking","walking","jumping","flying"]){changePet(motion);' +
+   'changePet("idle");if(animationCanvas.hidden)return false;' +
+   'petAnimation.idle(0,"idle");const standing=animationCanvas.toDataURL();petAnimation.idle(270,"idle");' +
+   'if(standing===animationCanvas.toDataURL())return false;' +
+   'for(const motion of ["waving","thinking","walking","jumping","flying"]){changePet(motion);' +
    'const first=sprite.style.transform;petFrame=motion==="thinking"?4:1;drawPetFrame();' +
    'if(sprite.dataset.motion!==motion||!animationCanvas.hidden||first===sprite.style.transform)return false;}' +
    'changePet("coffee");petAnimation.coffee(0);const first=animationCanvas.toDataURL();petAnimation.coffee(4500);' +

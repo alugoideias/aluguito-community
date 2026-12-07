@@ -60,7 +60,7 @@ function readPose(context, image, size, column) {
  context.drawImage(image, column * size, 0, size, size === 256 ? size : artHeight,
   0, size === 256 ? 16 : 0, artWidth, size === 256 ? 192 : artHeight);
 }
-function paintEyelid(context, eyeLayer, pose, source, target) {
+function paintEyelid(context, eyeLayer, pose, source, target, radius = [16, 16]) {
  const [x, y] = target;
  eyeLayer.clearRect(0, 0, artWidth, artHeight);
  eyeLayer.globalCompositeOperation = 'source-over';
@@ -68,7 +68,7 @@ function paintEyelid(context, eyeLayer, pose, source, target) {
  eyeLayer.globalCompositeOperation = 'destination-in';
  eyeLayer.save();
  eyeLayer.translate(x, y + 1);
- eyeLayer.scale(16, 16);
+ eyeLayer.scale(...radius);
  const feather = eyeLayer.createRadialGradient(0, 0, .71, 0, 0, 1);
  feather.addColorStop(0, '#fff');
  feather.addColorStop(1, '#fff0');
@@ -77,22 +77,23 @@ function paintEyelid(context, eyeLayer, pose, source, target) {
  eyeLayer.restore();
  context.drawImage(eyeLayer.canvas, 0, 0);
 }
-function makeExpressions(neutral, eyes, expressionPose) {
+function makeExpressions(neutral, profile, expressionPose) {
+ const {eyes, blinkColumns = [3, 2], eyelidRadius} = profile;
  const pose = artSurface(), expression = artSurface(), layer = artSurface();
  const textures = [neutral.getImageData(0, 0, artWidth, artHeight).data];
- for (const [level, column] of [[1, 3], [2, 2]]) {
+ for (const [index, column] of blinkColumns.entries()) {
   expressionPose(pose, column);
   expression.clearRect(0, 0, artWidth, artHeight);
   expression.drawImage(neutral.canvas, 0, 0);
   for (let i = 0; i < eyes[0].length; i++) {
-   paintEyelid(expression, layer, pose, eyes[level][i], eyes[0][i]);
+   paintEyelid(expression, layer, pose, eyes[index + 1][i], eyes[0][i], eyelidRadius);
   }
   textures.push(expression.getImageData(0, 0, artWidth, artHeight).data);
  }
  return textures;
 }
 function createIdleMotion(neutral, profile, context, expressionPose) {
- const textures = makeExpressions(neutral, profile.eyes, expressionPose);
+ const textures = makeExpressions(neutral, profile, expressionPose);
  const output = context.createImageData(artWidth, artHeight);
  const rows = Array.from({length: artHeight}, (_, y) => ({
   head: easeEdge((profile.neck + 14 - y) / 28),
@@ -118,7 +119,7 @@ function createIdleMotion(neutral, profile, context, expressionPose) {
   const breathing = 1.7 * pulse;
   const gaze = (motion === 'thinking' ? -2.1 : 1.7 * Math.sin(beat / 4));
   const blinkTime = (time + 600) % 2800;
-  const blink = Math.max(0, 2 - Math.abs(blinkTime - 1460) / 46);
+  const blink = (textures.length - 1) * Math.max(0, 1 - Math.abs(blinkTime - 1460) / 92);
   const lidA = Math.floor(blink), lidB = Math.ceil(blink), lidMix = blink - lidA;
   const a = textures[lidA], b = textures[lidB];
   for (let y = 0; y < artHeight; y++) {
@@ -314,6 +315,11 @@ const scientistFace = {
  center: 96, neck: 107,
  eyes: [[[77,73],[115,73]],[[77,75],[115,75]],[[77,74],[115,74]]]
 };
+const frontalFace = {
+ center: 96, neck: 110,
+ eyes: [[[71,77],[122,77]],[[71,80],[122,80]]],
+ blinkColumns: [1], eyelidRadius: [20, 19]
+};
 const coffeeFrameStarts = [0, 1500, 3400, 4350, 5100, 6100];
 
 function loadPetImage(source) {
@@ -354,19 +360,25 @@ async function createScientistAnimation(canvas, source, coffeeSource) {
  };
 }
 
+async function createFrontalAnimation(canvas, source, coffeeSource) {
+ const [atlas, coffee] = await Promise.all([loadPetImage(source), loadPetImage(coffeeSource)]);
+ const context = canvas.getContext('2d'), neutral = artSurface();
+ readPose(neutral, atlas, 256, 0);
+ return {
+  idle: createIdleMotion(neutral, frontalFace, context, (target, column) => readPose(target, atlas, 256, column)),
+  idleStates: ['idle'],
+  coffee(time) {
+   const frame = coffeeFrameStarts.findLastIndex(start => time >= start);
+   context.clearRect(0, 0, artWidth, artHeight);
+   context.drawImage(coffee, (frame % 3) * 512, Math.floor(frame / 3) * 512,
+    512, 512, 0, 16, artWidth, 192);
+  }
+ };
+}
+
 function createPetAnimation(canvas, source, id, coffeeSource) {
  if (id === 'cientista') return createScientistAnimation(canvas, source, coffeeSource);
- if (id === 'frontal') return loadPetImage(coffeeSource).then(image => {
-  const context = canvas.getContext('2d');
-  return {
-   coffee(time) {
-    const frame = coffeeFrameStarts.findLastIndex(start => time >= start);
-    context.clearRect(0, 0, artWidth, artHeight);
-    context.drawImage(image, (frame % 3) * 512, Math.floor(frame / 3) * 512,
-     512, 512, 0, 16, artWidth, 192);
-   }
-  };
- });
+ if (id === 'frontal') return createFrontalAnimation(canvas, source, coffeeSource);
  const profile = petArtProfiles[id];
  if (!profile) return null;
  return loadPetImage(source).then(image => {
