@@ -1,6 +1,6 @@
 // Coordinates are measured on the existing 192 × 208 desktop sprite.
 const petArtProfiles = {
- default: {
+ pixel: {
   pivot: [115, 123], hand: [129, 143], cup: [95, 135, 98],
   left: {pivot: [73, 123], hand: [61, 143], arm: [[74, 115], [77, 120], [72, 130],
    [70, 141], [64, 151], [53, 152], [47, 138], [55, 127], [64, 120]]},
@@ -314,7 +314,7 @@ const scientistFace = {
  center: 96, neck: 107,
  eyes: [[[77,73],[115,73]],[[77,75],[115,75]],[[77,74],[115,74]]]
 };
-const scientistCoffeeStarts = [0, 1500, 3400, 4350, 5100, 6100];
+const coffeeFrameStarts = [0, 1500, 3400, 4350, 5100, 6100];
 
 function loadPetImage(source) {
  const image = new Image();
@@ -348,7 +348,7 @@ async function createScientistAnimation(canvas, source, coffeeSource) {
   idle: createIdleMotion(neutral, scientistFace, context, (target,column) => pose(target,0,column)),
   frame: (row,column) => pose(context,row,column),
   coffee(time) {
-   const frame = scientistCoffeeStarts.findLastIndex(start => time >= start);
+   const frame = coffeeFrameStarts.findLastIndex(start => time >= start);
    cupPose(context,Math.floor(frame / 3),frame % 3);
   }
  };
@@ -356,6 +356,17 @@ async function createScientistAnimation(canvas, source, coffeeSource) {
 
 function createPetAnimation(canvas, source, id, coffeeSource) {
  if (id === 'cientista') return createScientistAnimation(canvas, source, coffeeSource);
+ if (id === 'frontal') return loadPetImage(coffeeSource).then(image => {
+  const context = canvas.getContext('2d');
+  return {
+   coffee(time) {
+    const frame = coffeeFrameStarts.findLastIndex(start => time >= start);
+    context.clearRect(0, 0, artWidth, artHeight);
+    context.drawImage(image, (frame % 3) * 512, Math.floor(frame / 3) * 512,
+     512, 512, 0, 16, artWidth, 192);
+   }
+  };
+ });
  const profile = petArtProfiles[id];
  if (!profile) return null;
  return loadPetImage(source).then(image => {

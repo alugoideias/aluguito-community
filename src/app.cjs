@@ -15,7 +15,7 @@ const {McpProfiles,migrateProfiles,projectMessages,projectScope,prepareProjects}
 const {randomUUID}=require('node:crypto');
 const {metricsTool,scheduleTool,scheduleDraft,scheduleDue,runSchedule}=require('./mcp-schedules.cjs');
 const {memoryValue,memoryContext,preferredName}=require('./memory.cjs');
-const {builtins,skinList,imageFormat,coffeeDuration}=require('./skins.cjs');
+const {builtins,skinList,activeSkinId,imageFormat,coffeeDuration}=require('./skins.cjs');
 const {focusConfig,focusView,focusAction,focusTransition,nextPhrase}=require('./focus.cjs');
 let focusTickBusy=false,focusInterval,personalInterval,workInterval,updateInterval,scheduleInterval;
 let motionStop, nextAmbientAt = 0, previousAmbient;
@@ -38,7 +38,7 @@ async function encrypt(text){if(!await safeStorage.isAsyncEncryptionAvailable())
 async function decrypt(bytes){return(await safeStorage.decryptStringAsync(bytes)).result;}
 async function open(value){const url=safeLink(value);if(!url)throw new Error('O link precisa começar com https://.');await shell.openExternal(url);}
 function broadcast(channel,value){if(win&&!win.isDestroyed())win.webContents.send(channel,value);}
-function status(){const d=read(),md=mcp.config();return{focus:focusView(d),memory:d.memory||{text:"",enabled:false,name:"Minha memória.md"},namePromptSeen:Boolean(d.namePromptSeen),skinId:d.skinId||"default",skins:skinList(d),mcpSettingsId:mcp.selected,mcpProfiles:d.mcpProfiles.map(p=>({id:p.id,name:p.name,ready:Boolean(p.mcpConnected&&p.mcpAllowed?.length),canSchedule:Boolean(scheduleTool(p))})),mcpName:md.name,version:app.getVersion(),update:updates.status(),hasKey:Boolean(d.key),model:d.model,webSearch:d.webSearch,includeImages:d.includeImages,ambientMotion:d.ambientMotion,petScale:d.petScale,expanded,...(liveLayout?layoutAppearance(liveLayout,preferences().petScale,expanded):{}),googleConfigured:Boolean(d.googleClient),googleConnected:Boolean(d.googleTokens),googleEmail:d.googleEmail||'',mcpUrl:md.mcpUrl||'',mcpTransport:md.mcpTransport||'http',mcpClientId:md.mcpClientId||'',mcpAuthorized:Boolean(md.mcpConnected),mcpHasAuth:Boolean(md.mcpTokens),mcpAllowed:md.mcpAllowed||[],mcpTools:(md.mcpTools||[]).map(t=>({name:t.name,description:t.description,access:toolAccess(t),annotations:t.annotations})),reminderMinutes:d.reminderMinutes,workDaysAhead:d.workDaysAhead,startOnLogin:app.getLoginItemSettings({path:launchPath()}).openAtLogin,history:getConversation(d).messages,conversations:listConversations(d),activeConversationId:d.activeConversationId,backgroundError};}
+function status(){const d=read(),md=mcp.config();return{focus:focusView(d),memory:d.memory||{text:"",enabled:false,name:"Minha memória.md"},namePromptSeen:Boolean(d.namePromptSeen),skinId:activeSkinId(d),skins:skinList(d),mcpSettingsId:mcp.selected,mcpProfiles:d.mcpProfiles.map(p=>({id:p.id,name:p.name,ready:Boolean(p.mcpConnected&&p.mcpAllowed?.length),canSchedule:Boolean(scheduleTool(p))})),mcpName:md.name,version:app.getVersion(),update:updates.status(),hasKey:Boolean(d.key),model:d.model,webSearch:d.webSearch,includeImages:d.includeImages,ambientMotion:d.ambientMotion,petScale:d.petScale,expanded,...(liveLayout?layoutAppearance(liveLayout,preferences().petScale,expanded):{}),googleConfigured:Boolean(d.googleClient),googleConnected:Boolean(d.googleTokens),googleEmail:d.googleEmail||'',mcpUrl:md.mcpUrl||'',mcpTransport:md.mcpTransport||'http',mcpClientId:md.mcpClientId||'',mcpAuthorized:Boolean(md.mcpConnected),mcpHasAuth:Boolean(md.mcpTokens),mcpAllowed:md.mcpAllowed||[],mcpTools:(md.mcpTools||[]).map(t=>({name:t.name,description:t.description,access:toolAccess(t),annotations:t.annotations})),reminderMinutes:d.reminderMinutes,workDaysAhead:d.workDaysAhead,startOnLogin:app.getLoginItemSettings({path:launchPath()}).openAtLogin,history:getConversation(d).messages,conversations:listConversations(d),activeConversationId:d.activeConversationId,backgroundError};}
 function handle(name,fn){ipcMain.handle(name,async(event,...args)=>{if(event.senderFrame?.url!==trusted)return{ok:false,error:'Origem não autorizada.'};try{return{ok:true,value:await fn(...args)};}catch(error){const d=read();return{ok:false,error:redactError(error,[d.key,d.googleTokens?.access_token,d.googleTokens?.refresh_token,d.googleClient?.client_secret,d.mcpTokens?.access_token,d.mcpTokens?.refresh_token,d.mcpClientInformation?.client_secret,...(d.mcpProfiles||[]).flatMap(p=>[p.mcpTokens?.access_token,p.mcpTokens?.refresh_token,p.mcpClientInformation?.client_secret])])};}});}
 function resizeWindow(){
  const prefs=preferences(),size=petSize(prefs.petScale);
@@ -128,7 +128,7 @@ function stopMotion() {
 function showMotion(type) {
  clearTimeout(motionStop);
  broadcast('pet-state', type);
- const usesOriginalArt = builtins.some(skin => skin.id === (read().skinId || 'default'));
+ const usesOriginalArt = builtins.some(skin => skin.id === activeSkinId(read()));
  const durations = {coffee: usesOriginalArt ? coffeeDuration : 2300, jumping: 1200, waving: 1400};
  motionStop = setTimeout(stopMotion, durations[type] || 2400);
 }
@@ -162,7 +162,7 @@ function petMenu(){Menu.buildFromTemplate([
  {label:'Tamanho da conversa',submenu:[['Compacta',420,500],['Padrão',520,640],['Ampla',680,760]].map(([label,width,height])=>({label,click:()=>setConversation(null,{width,height})}))},
  {label:'Tamanho do Aluguito',submenu:[[.6,'Pequeno'],[.8,'Normal'],[1,'Grande'],[1.25,'Maior']].map(([scale,label])=>({label,type:'radio',checked:read().petScale===scale,click:()=>setScale(scale)}))},
  {label:'Reposicionar no canto direito',click:reposition},
- {label:'Pomodoro',submenu:[{label:'Iniciar ou retomar',click:async()=>{await save({focusTimer:focusAction(read(),'start')});broadcast('focus-update',focusView(read()));}},{label:'Pausar',click:async()=>{await save({focusTimer:focusAction(read(),'pause')});broadcast('focus-update',focusView(read()));}},{label:'Reiniciar',click:async()=>{await save({focusTimer:focusAction(read(),'reset')});broadcast('focus-update',focusView(read()));}}]},{label:'Movimentos',submenu:[['walking','Andar'],['flying','Voar'],['jumping','Pular'],['coffee','Tomar um café'],['idle','Parar']].map(([motion,label])=>({label,click:()=>playMotion(motion).catch(()=>{})}))},{label:'Aparência',submenu:skinList(read()).map(s=>({label:s.name,type:'radio',checked:(read().skinId||'default')===s.id,click:async()=>{await save({skinId:s.id});broadcast('skin-changed',s.id);}}))},{label:'Ajustes',click:()=>showPanel('settings')},
+ {label:'Pomodoro',submenu:[{label:'Iniciar ou retomar',click:async()=>{await save({focusTimer:focusAction(read(),'start')});broadcast('focus-update',focusView(read()));}},{label:'Pausar',click:async()=>{await save({focusTimer:focusAction(read(),'pause')});broadcast('focus-update',focusView(read()));}},{label:'Reiniciar',click:async()=>{await save({focusTimer:focusAction(read(),'reset')});broadcast('focus-update',focusView(read()));}}]},{label:'Movimentos',submenu:[['walking','Andar'],['flying','Voar'],['jumping','Pular'],['coffee','Tomar um café'],['idle','Parar']].map(([motion,label])=>({label,click:()=>playMotion(motion).catch(()=>{})}))},{label:'Aparência',submenu:skinList(read()).map(s=>({label:s.name,type:'radio',checked:activeSkinId(read())===s.id,click:async()=>{await save({skinId:s.id});broadcast('skin-changed',s.id);}}))},{label:'Ajustes',click:()=>showPanel('settings')},
  {type:'separator'},
  {label:'Ocultar',click:()=>{collapse();win.hide();}},
  {label:'Sair do Aluguito',click:()=>app.quit()}
@@ -295,7 +295,7 @@ handle('import-memory',async()=>{const result=await dialog.showOpenDialog(win,{t
 handle('export-memory',async input=>{const value=memoryValue(input),result=await dialog.showSaveDialog(win,{title:'Exportar memória',defaultPath:'Aluguito-memoria.md',filters:[{name:'Markdown',extensions:['md']}]});if(!result.canceled)await fs.writeFile(result.filePath,value.text,'utf8');return!result.canceled;});
 const coffeeAssets = new Map();
 handle('skin-image', async () => {
- const data = read(), id = data.skinId || 'default';
+ const data = read(), id = activeSkinId(data);
  const builtin = builtins.find(skin => skin.id === id);
  const skin = builtin || (data.skins || []).find(skin => skin.id === id);
  if (!skin) return null;
@@ -480,6 +480,13 @@ app.whenReady().then(async()=>{
  await win.loadFile(path.join(__dirname,'index.html'));resizeWindow();
  if(smoke){try{
   const assert=require('node:assert/strict');const marker='aluguito-regression-key';
+  const defaultVisual = await win.webContents.executeJavaScript(
+   '(async()=>[(await window.aluguito.call("status")).skinId,(await window.aluguito.call("skin-image")).id])()'
+  );
+  assert.deepEqual(defaultVisual,['frontal','frontal']);
+  await save({skinId:'default'});
+  await store.load();
+  assert.equal(status().skinId,'frontal');
   const retained=await win.webContents.executeJavaScript(`(async()=>{await window.aluguito.call('settings',{key:'${marker}',model:'gemini-3.5-flash-lite'});return(await window.aluguito.call('settings',{key:''})).hasKey})()`);assert.equal(retained,true);
   await store.load();assert.equal(read().key,marker);const bytes=await fs.readFile(path.join(app.getPath('userData'),'cofre.bin'));assert.equal(bytes.includes(Buffer.from(marker)),false);
   const closed=await win.webContents.executeJavaScript('document.querySelector("#conversation-panel").hidden');assert.equal(closed,true);
@@ -719,7 +726,7 @@ app.whenReady().then(async()=>{
   const skinDir=path.join(app.getPath('userData'),'skins');await fs.mkdir(skinDir,{recursive:true});await fs.copyFile(path.join(__dirname,'../assets/aluguito.png'),path.join(skinDir,'qa.png'));await save({skins:[{id:'qa',name:'Skin de teste'}]});
   const skinBefore={...petRect};await win.webContents.executeJavaScript("window.aluguito.call('select-skin','qa')");assert.ok((await win.webContents.executeJavaScript("window.aluguito.call('skin-image')")).url.startsWith('data:image/png;base64,'));assert.deepEqual(petRect,skinBefore);
   await fs.copyFile(path.join(__dirname,'../assets/icon.png'),path.join(skinDir,'qa-static.png'));await save({skins:[...read().skins,{id:'qa-static',name:'Imagem de teste',animated:false}]});await win.webContents.executeJavaScript("window.aluguito.call('select-skin','qa-static')");assert.equal(await win.webContents.executeJavaScript("(async()=>{for(let n=0;n<20;n++){const img=document.getElementById('sprite');if(img.classList.contains('static-skin'))return getComputedStyle(img).width==='192px';await new Promise(r=>setTimeout(r,20));}return false;})()"),true);
-  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','default')");await save({skins:[]});
+  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','pixel')");await save({skins:[]});
   const beforePanelMove={...petRect};beginGesture('panel-move',{x:0,y:0},true);applyGesturePoint({x:14,y:12});await endGesture();assert.deepEqual(petRect,beforePanelMove);assert.equal(read().conversationPosition,'free');
   const previousWidth=liveLayout.panel.width;beginGesture('panel-e',{x:0,y:0},true);applyGesturePoint({x:40,y:0});await endGesture();assert.ok(liveLayout.panel.width>=previousWidth);assert.deepEqual(petRect,beforePanelMove);
   beginGesture('pet-resize',{x:0,y:0},true);applyGesturePoint({x:-24,y:-24});await endGesture();assert.ok(read().petScale<.8);await setScale(.8);await setConversation('left',{width:520,height:640});
@@ -789,8 +796,20 @@ app.whenReady().then(async()=>{
    'changePet(motion);if(animationCanvas.hidden)return false;}return true;})()'
   );
   assert.equal(scientistWorks,true);
+  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','frontal')");
+  const frontalWorks = await win.webContents.executeJavaScript(
+   '(async()=>{for(let n=0;n<40;n++){if(skinData?.id==="frontal"&&petAnimation?.coffee&&sprite.complete)break;' +
+   'await new Promise(r=>setTimeout(r,50));}if(skinData?.id!=="frontal"||!petAnimation?.coffee||!sprite.naturalWidth)return false;' +
+   'if(reducedMotion.matches)return false;' +
+   'for(const motion of ["idle","waving","thinking","walking","jumping","flying"]){changePet(motion);' +
+   'const first=sprite.style.transform;petFrame=motion==="thinking"?4:1;drawPetFrame();' +
+   'if(sprite.dataset.motion!==motion||!animationCanvas.hidden||first===sprite.style.transform)return false;}' +
+   'changePet("coffee");petAnimation.coffee(0);const first=animationCanvas.toDataURL();petAnimation.coffee(4500);' +
+   'return !animationCanvas.hidden&&first!==animationCanvas.toDataURL();})()'
+  );
+  assert.equal(frontalWorks,true);
   await win.webContents.executeJavaScript("window.aluguito.call('select-skin','natal')");await pause(100);await playMotion('coffee');await pause(350);assert.equal(await win.webContents.executeJavaScript("document.getElementById('sprite').dataset.motion"),'coffee');await fs.writeFile(path.join(qaDir,'Aluguito-coffee.png'),(await win.webContents.capturePage()).toPNG());stopMotion();
-  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','default')");
+  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','pixel')");
   collapse();const anchorBefore={...petRect},boundsBefore=win.getBounds();
   for(const type of ['walking','flying','jumping','coffee']){await playMotion(type);assert.ok(motionStop);await pause(250);assert.deepEqual(petRect,anchorBefore);assert.deepEqual(win.getBounds(),boundsBefore);assert.equal(await win.webContents.executeJavaScript("document.getElementById('sprite').dataset.motion"),type);stopMotion();}
   const daytime = new Date(2026, 10, 26, 12);

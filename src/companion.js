@@ -1,6 +1,13 @@
 const companionApi=window.aluguito,sprite=document.getElementById('sprite');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const originalStates={idle:{row:0,count:6},waving:{row:3,count:4},thinking:{row:6,count:6},jumping:{row:4,count:5},walking:{row:1,count:8},flying:{row:4,count:1,start:2}};const atlasStates={idle:{row:0,count:6},waving:{row:0,count:6},thinking:{row:0,count:6},jumping:{row:2,count:6},walking:{row:1,count:6},flying:{row:3,count:6}};let petStates=originalStates,cellHeight=208,rowCount=11,skinData=null;
+const renderedStates = {
+ ...atlasStates,
+ idle: {row: 0, sequence: [0, 5, 5, 0, 0, 5, 5, 0, 0, 5, 5, 0, 0, 1]},
+ waving: {row: 0, sequence: [0, 2, 3, 2, 3, 2, 0]},
+ thinking: {row: 0, sequence: [4, 4, 4, 4, 5, 4, 4, 4]},
+ walking: {row: 1, count: 4}
+};
 const talk = document.getElementById('talk');
 const focusQuick = document.getElementById('focus-quick');
 const petToast = document.getElementById('pet-toast');
@@ -46,7 +53,7 @@ function applySkinVisual() {
  const coffee = petState === 'coffee' && !petAnimation?.coffee;
  const atlas = coffee || skinData?.format === 'atlas24';
  const staticImage = !coffee && skinData?.animated === false;
- petStates = atlas ? atlasStates : originalStates;
+ petStates = !coffee && skinData?.id === 'frontal' ? renderedStates : atlas ? atlasStates : originalStates;
  cellHeight = atlas ? 192 : 208;
  rowCount = atlas ? 4 : skinData?.rows || 11;
  sprite.style.width = (staticImage ? 192 : atlas ? 1152 : 1536) + 'px';
@@ -57,9 +64,10 @@ function applySkinVisual() {
  for (const element of [sprite, animationCanvas]) {
   element.classList.toggle('soft-palette', Boolean(skinData?.softPalette));
  }
- animationCanvas.classList.toggle('pixel-art', skinData?.id === 'default');
+ animationCanvas.classList.toggle('pixel-art', skinData?.id === 'pixel');
  const src = (coffee ? skinData?.coffeeUrl : skinData?.url) || '../assets/aluguito.png';
  if (sprite.getAttribute('src') !== src) sprite.src = src;
+ sprite.hidden = false;
  sprite.dataset.motion = petState;
  petFrameBox.classList.toggle('flight-effect', petState === 'flying');
  syncPetAnimation();
@@ -68,11 +76,12 @@ function drawPetFrame() {
  const coffee = petState === 'coffee' && !petAnimation?.coffee;
  const step = coffee ? {row: skinData?.coffeeRow || 0, count: 6} : petStates[petState] || petStates.idle;
  const steady = reducedMotion.matches || (petState === 'coffee' && !coffee);
- const frame = (steady ? 0 : petFrame % step.count) + (step.start || 0);
+ const index = steady ? 0 : petFrame % (step.sequence?.length || step.count);
+ const frame = step.sequence?.[index] ?? index + (step.start || 0);
  if (petAnimation?.frame && petState !== 'coffee' && (!idleStates.includes(petState) || reducedMotion.matches)) {
   petAnimation.frame(step.row,frame);
  }
- const columns = coffee || petStates === atlasStates ? 6 : 8;
+ const columns = coffee || petStates !== originalStates ? 6 : 8;
  sprite.style.transform = 'translate(' + (-frame * 192) + 'px,' + (-step.row * cellHeight) + 'px)';
  sprite.style.clipPath = sprite.classList.contains('static-skin') ? 'none' :
   'inset(' + (step.row * cellHeight) + 'px ' + ((columns - frame - 1) * 192) + 'px ' +
