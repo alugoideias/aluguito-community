@@ -1,11 +1,11 @@
-const defaultSkin = {id:'frontal',name:'Frontal (estilo 3D)',file:'aluguito-frontal-atlas.png',format:'atlas24',coffeeFile:'aluguito-frontal-cafe.png'};
+const defaultSkin = {id:'frontal',name:'Frontal (estilo 3D)',file:'aluguito-frontal-atlas.png',format:'atlas24',frontalMotion:true,coffeeFile:'aluguito-frontal-cafe.png'};
 const builtins = [
  defaultSkin,
  {id:'pixel',name:'Clássico (pixel)',file:'aluguito.png',format:'original',coffeeRow:0},
  {id:'cartoon',name:'Clássico (sem pixel)',file:'aluguito-cartoon-frente.png',format:'atlas24',softPalette:true,coffeeRow:1},
- {id:'aventureiro',name:'Aventureiro',file:'aluguito-aventureiro-frente.png',format:'atlas24',softPalette:true,coffeeRow:2},
- {id:'natal',name:'Natal',file:'aluguito-natal-frente.png',format:'atlas24',softPalette:true,coffeeRow:3},
- {id:'cientista',name:'Cientista',file:'aluguito-cientista-atlas.png',format:'atlas24',softPalette:true,coffeeFile:'aluguito-cientista-cafe.png'}
+ {id:'aventureiro',name:'Aventureiro',file:'aluguito-aventureiro-frente.png',format:'atlas24',frontalMotion:true,coffeeFile:'aluguito-aventureiro-cafe.png'},
+ {id:'natal',name:'Natal',file:'aluguito-natal-frente.png',format:'atlas24',frontalMotion:true,coffeeFile:'aluguito-natal-cafe.png'},
+ {id:'cientista',name:'Cientista',file:'aluguito-cientista-atlas.png',format:'atlas24',frontalMotion:true,coffeeFile:'aluguito-cientista-cafe.png'}
 ];
 function skinList(data){return[...builtins,...(data.skins||[])].map(({id,name})=>({id,name}));}
 function activeSkinId(data) {

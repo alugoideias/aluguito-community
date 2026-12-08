@@ -35,7 +35,7 @@ function syncPetAnimation() {
  const expressions = petAnimation?.idleStates || idleStates;
  const draw = coffee ? petAnimation?.coffee : expressions.includes(petState) && petAnimation?.idle;
  const spriteFrame = !draw || (reducedMotion.matches && !coffee);
- animationCanvas.hidden = spriteFrame && !petAnimation?.frame;
+ animationCanvas.hidden = spriteFrame;
  if (spriteFrame) return;
  if (reducedMotion.matches) {
   draw(1000, petState);
@@ -54,7 +54,7 @@ function applySkinVisual() {
  const coffee = petState === 'coffee' && !petAnimation?.coffee;
  const atlas = coffee || skinData?.format === 'atlas24';
  const staticImage = !coffee && skinData?.animated === false;
- petStates = !coffee && skinData?.id === 'frontal' ? renderedStates : atlas ? atlasStates : originalStates;
+ petStates = !coffee && skinData?.frontalMotion ? renderedStates : atlas ? atlasStates : originalStates;
  cellHeight = atlas ? 192 : 208;
  rowCount = atlas ? 4 : skinData?.rows || 11;
  sprite.style.width = (staticImage ? 192 : atlas ? 1152 : 1536) + 'px';
@@ -79,9 +79,6 @@ function drawPetFrame() {
  const steady = reducedMotion.matches || (petState === 'coffee' && !coffee);
  const index = steady ? 0 : petFrame % (step.sequence?.length || step.count);
  const frame = step.sequence?.[index] ?? index + (step.start || 0);
- if (petAnimation?.frame && petState !== 'coffee' && (!idleStates.includes(petState) || reducedMotion.matches)) {
-  petAnimation.frame(step.row,frame);
- }
  const columns = coffee || petStates !== originalStates ? 6 : 8;
  sprite.style.transform = 'translate(' + (-frame * 192) + 'px,' + (-step.row * cellHeight) + 'px)';
  sprite.style.clipPath = sprite.classList.contains('static-skin') ? 'none' :
@@ -141,7 +138,7 @@ async function loadSkin() {
  const ticket = ++skinLoad;
  try {
   const image = await companionApi.call('skin-image');
-  const animation = image && await createPetAnimation(animationCanvas, image.url, image.id, image.coffeeUrl)?.catch(() => null);
+  const animation = image && await createPetAnimation(animationCanvas, image)?.catch(() => null);
   if (ticket !== skinLoad) return;
   skinData = image;
   petAnimation = animation;

@@ -8,7 +8,15 @@ test('explicit bundled and imported skin choices are preserved',()=>{
  assert.equal(activeSkinId({skinId:'imported',skins:[{id:'imported',name:'Personalizado'}]}),'imported');
 });
 test('coffee animation contains six frames for each of four costume rows',()=>{const png=fs.readFileSync(path.join(__dirname,'../assets/aluguito-coffee-cores.png'));assert.equal(png.readUInt32BE(16),1536);assert.equal(png.readUInt32BE(20),1024);assert.equal(png[25],6);});
-test('each bundled skin selects its matching coffee costume',()=>{assert.deepEqual(builtins.map(s=>[s.id,s.coffeeRow]),[['frontal',undefined],['pixel',0],['cartoon',1],['aventureiro',2],['natal',3],['cientista',undefined]]);});
+test('classic skins use their original coffee poses and frontal skins have dedicated artwork',()=>{
+ assert.deepEqual(builtins.filter(skin=>!skin.frontalMotion).map(skin=>[skin.id,skin.coffeeRow]),[['pixel',0],['cartoon',1]]);
+ assert.deepEqual(builtins.filter(skin=>skin.frontalMotion).map(skin=>[skin.id,skin.coffeeFile]),[
+  ['frontal','aluguito-frontal-cafe.png'],
+  ['aventureiro','aluguito-aventureiro-cafe.png'],
+  ['natal','aluguito-natal-cafe.png'],
+  ['cientista','aluguito-cientista-cafe.png']
+ ]);
+});
 test('dedicated coffee artwork has six transparent poses in a 3-by-2 grid',()=>{
  for(const skin of builtins.filter(item=>item.coffeeFile)){
   const png=fs.readFileSync(path.join(__dirname,'../assets',skin.coffeeFile));

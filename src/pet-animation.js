@@ -17,26 +17,6 @@ const petArtProfiles = {
    [47, 151], [58, 138], [66, 131], [70, 121]]},
   arm: [[121, 117], [132, 118], [157, 139], [162, 164], [146, 172],
    [130, 174], [123, 165], [124, 153], [128, 140], [123, 132]]
- },
- natal: {
-  center: 104, neck: 118,
-  eyes: [[[85, 88], [124, 87]], [[86, 88], [126, 88]], [[86, 88], [126, 88]]],
-  pivot: [126, 128], hand: [140, 157], cup: [104, 140, 102],
-  left: {pivot: [80, 127], hand: [67, 158], arm: [[80, 118], [85, 123], [83, 132],
-   [78, 143], [77, 153], [80, 163], [76, 174], [64, 176], [50, 171],
-   [48, 151], [57, 138], [66, 131], [70, 122]]},
-  arm: [[123, 119], [135, 120], [160, 142], [161, 165], [148, 173],
-   [132, 175], [124, 166], [125, 155], [129, 144], [125, 135]]
- },
- aventureiro: {
-  center: 98, neck: 113,
-  eyes: [[[78, 87], [115, 86]], [[81, 88], [118, 87]], [[78, 87], [116, 87]]],
-  pivot: [118, 127], hand: [132, 154], cup: [96, 138, 100],
-  left: {pivot: [74, 126], hand: [63, 154], arm: [[73, 118], [80, 123], [78, 131],
-   [74, 139], [72, 144], [73, 151], [76, 162], [72, 172], [58, 174],
-   [46, 169], [44, 151], [52, 139], [62, 131], [63, 123]]},
-  arm: [[115, 119], [125, 118], [152, 140], [155, 163], [141, 172],
-   [124, 175], [116, 165], [117, 153], [121, 141], [117, 134]]
  }
 };
 const artWidth = 192;
@@ -81,6 +61,11 @@ function makeExpressions(neutral, profile, expressionPose) {
  const {eyes, blinkColumns = [3, 2], eyelidRadius} = profile;
  const pose = artSurface(), expression = artSurface(), layer = artSurface();
  const textures = [neutral.getImageData(0, 0, artWidth, artHeight).data];
+ if (profile.useBlinkFrame) {
+  expressionPose(pose, blinkColumns[0]);
+  textures.push(pose.getImageData(0, 0, artWidth, artHeight).data);
+  return textures;
+ }
  for (const [index, column] of blinkColumns.entries()) {
   expressionPose(pose, column);
   expression.clearRect(0, 0, artWidth, artHeight);
@@ -300,25 +285,15 @@ function createCoffeeMotion(image, neutral, profile, context) {
  };
 }
 
-// Registration rectangles in each generated cell, with a shared baseline for the feet.
-const scientistBounds = [
- [[85,11,235,236],[87,12,235,235],[84,13,231,236],[75,13,222,235],[59,10,211,236],[56,11,202,235]],
- [[76,10,222,243],[77,13,219,239],[68,13,210,237],[58,14,200,235],[54,15,195,239],[49,15,194,234]],
- [[75,18,226,232],[65,13,222,232],[48,11,223,219],[35,5,222,205],[34,15,217,230],[51,19,201,234]],
- [[37,19,241,237],[33,12,240,220],[26,2,236,205],[19,0,229,193],[13,13,223,214],[13,20,226,237]]
-];
-const scientistCoffeeBounds = [
- [[134,22,395,469],[127,24,387,469],[119,24,380,469]],
- [[134,22,399,469],[126,22,387,469],[120,24,380,469]]
-];
-const scientistFace = {
- center: 96, neck: 107,
- eyes: [[[77,73],[115,73]],[[77,75],[115,75]],[[77,74],[115,74]]]
-};
 const frontalFace = {
  center: 96, neck: 110,
  eyes: [[[71,77],[122,77]],[[71,80],[122,80]]],
  blinkColumns: [1], eyelidRadius: [20, 19]
+};
+const costumeFaces = {
+ aventureiro: {neck: 116, eyes: [[[75, 89], [116, 89]]]},
+ natal: {neck: 122, eyes: [[[74, 94], [117, 94]]]},
+ cientista: {neck: 114, eyes: [[[75, 80], [120, 80]]]}
 };
 const coffeeFrameStarts = [0, 1500, 3400, 4350, 5100, 6100];
 
@@ -328,44 +303,12 @@ function loadPetImage(source) {
  return image.decode().then(() => image);
 }
 
-function registeredPose(image, size, bounds) {
- const [,top,,bottom] = bounds[0][0];
- const scale = 169 / (bottom - top);
- return (context, row, column) => {
-  const [l,t,r,b] = bounds[row][column];
-  const left = Math.max(0,l - 3), right = Math.min(size,r + 3);
-  const upper = Math.max(0,t - 3), lower = Math.min(size,b + 3);
-  const width = right - left, height = lower - upper;
-  context.clearRect(0,0,artWidth,artHeight);
-  context.imageSmoothingEnabled = true;
-  context.drawImage(image, column * size + left, row * size + upper, width, height,
-   (artWidth - width * scale) / 2, 197 + (upper - bottom) * scale, width * scale, height * scale);
- };
-}
-
-async function createScientistAnimation(canvas, source, coffeeSource) {
- const [atlas, coffee] = await Promise.all([loadPetImage(source),loadPetImage(coffeeSource)]);
- const context = canvas.getContext('2d');
- const neutral = artSurface();
- const pose = registeredPose(atlas, 256, scientistBounds);
- const cupPose = registeredPose(coffee, 512, scientistCoffeeBounds);
- pose(neutral,0,0);
- return {
-  idle: createIdleMotion(neutral, scientistFace, context, (target,column) => pose(target,0,column)),
-  frame: (row,column) => pose(context,row,column),
-  coffee(time) {
-   const frame = coffeeFrameStarts.findLastIndex(start => time >= start);
-   cupPose(context,Math.floor(frame / 3),frame % 3);
-  }
- };
-}
-
-async function createFrontalAnimation(canvas, source, coffeeSource) {
+async function createFrontalAnimation(canvas, source, coffeeSource, profile) {
  const [atlas, coffee] = await Promise.all([loadPetImage(source), loadPetImage(coffeeSource)]);
  const context = canvas.getContext('2d'), neutral = artSurface();
  readPose(neutral, atlas, 256, 0);
  return {
-  idle: createIdleMotion(neutral, frontalFace, context, (target, column) => readPose(target, atlas, 256, column)),
+  idle: createIdleMotion(neutral, profile, context, (target, column) => readPose(target, atlas, 256, column)),
   idleStates: ['idle'],
   coffee(time) {
    const frame = coffeeFrameStarts.findLastIndex(start => time >= start);
@@ -376,9 +319,12 @@ async function createFrontalAnimation(canvas, source, coffeeSource) {
  };
 }
 
-function createPetAnimation(canvas, source, id, coffeeSource) {
- if (id === 'cientista') return createScientistAnimation(canvas, source, coffeeSource);
- if (id === 'frontal') return createFrontalAnimation(canvas, source, coffeeSource);
+function createPetAnimation(canvas, {url: source, id, coffeeUrl, frontalMotion}) {
+ if (frontalMotion) {
+  const costume = costumeFaces[id];
+  const profile = costume ? {...frontalFace, ...costume, useBlinkFrame: true} : frontalFace;
+  return createFrontalAnimation(canvas, source, coffeeUrl, profile);
+ }
  const profile = petArtProfiles[id];
  if (!profile) return null;
  return loadPetImage(source).then(image => {
