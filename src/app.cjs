@@ -843,6 +843,15 @@ app.whenReady().then(async()=>{
   for (const scale of [.45, .8, 1.6]) {
    await setScale(scale);
    await win.webContents.executeJavaScript("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+   const viewport = await win.webContents.executeJavaScript(
+    '(() => {const root=document.scrollingElement;root.scrollTop=40;' +
+    'const pet=talk.getBoundingClientRect(),frame=petFrameBox.getBoundingClientRect();' +
+    'const result={scrollTop:root.scrollTop,scrollHeight:root.scrollHeight,clientHeight:root.clientHeight,' +
+    'frameAligned:Math.abs(frame.top-pet.top)<1&&Math.abs(frame.bottom-pet.bottom)<1};' +
+    'root.scrollTop=0;return result;})()'
+   );
+   assert.equal(viewport.scrollTop,0,JSON.stringify({scale,...viewport}));
+   assert.equal(viewport.frameAligned,true,JSON.stringify({scale,...viewport}));
    assert.equal(await win.webContents.executeJavaScript(
     '(() => {const apple=$("focus-quick"), menu=$("pet-menu"), img=apple.querySelector("img");' +
     'const a=apple.getBoundingClientRect(), m=menu.getBoundingClientRect(), pet=$("talk").getBoundingClientRect();' +

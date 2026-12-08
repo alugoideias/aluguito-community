@@ -157,6 +157,8 @@
 .conversation-panel.compact .settings-group h2 { font-size: 18px; }
 .conversation-panel.compact .settings-footer { padding: 7px 10px; }
 
+.pet-button { position: relative; }
+.pet-button .pet-frame { position: absolute; inset: 0 auto auto 0; }
 .pet-art {
   position: absolute;
   inset: 0;
