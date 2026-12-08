@@ -7,3 +7,16 @@ test('moving a free conversation never moves the mascot',()=>{const view=compute
 test('dragging the mascot to the left edge can flip the conversation to its right',()=>{const view=computeLayout({pet:{...pet,x:12},area,expanded:true,position:'left',autoSide:true});assert.equal(view.position,'right');assert.equal(view.pet.x,12);inside(view.bounds,area);});
 test('large requested panel is contained on smaller or negative-coordinate displays',()=>{for(const a of[{x:0,y:0,width:640,height:480},{x:-1280,y:0,width:1280,height:720},{x:0,y:0,width:500,height:400}]){const view=computeLayout({pet:{...pet,x:a.x+a.width-pet.width-10,y:a.height-pet.height-10},area:a,expanded:true,position:'left',size:{width:1400,height:1600}});inside(view.bounds,a);const local=appearance(view,.8,true);assert.ok(local.layout.panel.width>0);assert.ok(local.layout.pet.height>0);}});
 test('pet scaling is continuous and bounded without changing aspect ratio cells',()=>{assert.ok(petSize(.73).height>petSize(.72).height);assert.deepEqual(petSize(.1),petSize(.45));assert.deepEqual(petSize(4),petSize(1.6));});
+test('the mascot can reach the bottom of the work area with or without the panel',()=>{
+ const display={x:-1280,y:-400,width:1280,height:800};
+ const bottom=display.y+display.height;
+ for(const expanded of [false,true]){
+  const view=computeLayout({pet:{...pet,x:-220,y:bottom},area:display,expanded});
+  assert.equal(view.pet.y+view.pet.height,bottom-2);
+  assert.equal(view.bounds.y+view.bounds.height,bottom-2);
+  const local=appearance(view,.8,expanded).layout;
+  assert.equal(view.bounds.y+local.pet.y+8+local.pet.height,bottom-2);
+  if(expanded) assert.ok(view.panel.y+view.panel.height<=bottom-8);
+  inside(view.bounds,display);
+ }
+});

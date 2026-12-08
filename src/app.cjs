@@ -855,6 +855,21 @@ app.whenReady().then(async()=>{
    }
   }
   await setScale(.8);
+  const workArea = screen.getDisplayMatching(petRect).workArea;
+  const taskbarEdge = workArea.y + workArea.height;
+  beginGesture('pet-move',{x:0,y:0},true);
+  applyGesturePoint({x:0,y:taskbarEdge-petRect.height-petRect.y+14});
+  await endGesture();
+  const dockedBounds = win.getBounds();
+  const bottomGap = taskbarEdge-dockedBounds.y-dockedBounds.height;
+  assert.ok(bottomGap>=0&&bottomGap<=2,JSON.stringify({bottomGap,dockedBounds,workArea,bounds:liveLayout.bounds}));
+  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','frontal')");
+  assert.equal(await win.webContents.executeJavaScript(
+   '(async()=>{for(let n=0;n<40&&skinData?.id!=="frontal";n++)await new Promise(r=>setTimeout(r,50));' +
+   'const pet=talk.getBoundingClientRect();return skinData?.id==="frontal"&&' +
+   'petArt.classList.contains("frontal-art")&&Math.abs(pet.bottom-innerHeight)<=2;})()'
+  ),true);
+  await fs.writeFile(path.join(qaDir,'Aluguito-junto-a-barra.png'),(await win.webContents.capturePage()).toPNG());
   if (process.env.ALUGUITO_MOTION_QA) {
    const frames = {
     idle: [0, 220, 410, 820, 860, 945],

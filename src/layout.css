@@ -161,6 +161,7 @@
   position: absolute;
   inset: 0;
 }
+.pet-art.frontal-art { translate: 0 9px; }
 #pet-animation {
   position: absolute;
   inset: 0;
@@ -219,13 +220,11 @@
 #name-intro .actions { margin: 6px 0 0; }
 #name-intro .actions button { min-height: 32px; padding-block: 4px; }
 
-.companion { --pet-bottom-space: 20px; }
-.pet-visual { margin-block-end: var(--pet-bottom-space); }
 .companion-actions {
   position: absolute;
   z-index: 2;
   inset-inline-start: min(calc(50% + 60px * var(--pet-scale)), calc(100% - 34px));
-  bottom: calc(var(--pet-bottom-space) + 104px * var(--pet-scale));
+  bottom: calc(104px * var(--pet-scale));
   display: flex;
   flex-direction: column;
   gap: 6px;

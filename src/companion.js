@@ -65,6 +65,7 @@ function applySkinVisual() {
  for (const element of [sprite, animationCanvas]) {
   element.classList.toggle('soft-palette', Boolean(skinData?.softPalette));
  }
+ petArt.classList.toggle('frontal-art', Boolean(skinData?.frontalMotion));
  animationCanvas.classList.toggle('pixel-art', skinData?.id === 'pixel');
  const src = (coffee ? skinData?.coffeeUrl : skinData?.url) || '../assets/aluguito.png';
  if (sprite.getAttribute('src') !== src) sprite.src = src;
