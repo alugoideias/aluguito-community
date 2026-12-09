@@ -65,11 +65,11 @@ function capybaraPose(time, motion) {
 const coffeeArms = [
  { shoulder: [58, 123], hand: [54, 143], outline: [
   [52, 119], [61, 122], [66, 128], [64, 141], [61, 149],
-  [53, 151], [44, 147], [42, 138], [44, 129], [48, 123]
+  [53, 151], [42, 149], [37, 138], [41, 128], [48, 123]
  ] },
  { shoulder: [134, 123], hand: [138, 143], outline: [
   [140, 119], [131, 122], [126, 128], [128, 141], [131, 149],
-  [139, 151], [148, 147], [150, 138], [148, 129], [144, 123]
+  [139, 151], [150, 149], [155, 138], [151, 128], [144, 123]
  ] }
 ];
 
@@ -157,6 +157,28 @@ async function createPetAnimation(canvas, skin) {
   coffeeBody.fill();
   return { ...arm, image: isolated.canvas };
  });
+ // Restore the flank concealed by the lowered arms in the original drawing.
+ coffeeBody.globalCompositeOperation = 'destination-over';
+ coffeeBody.save();
+ coffeeBody.beginPath();
+ coffeeBody.moveTo(64, 115);
+ coffeeBody.bezierCurveTo(58, 124, 51, 133, 51, 149);
+ coffeeBody.bezierCurveTo(50, 161, 58, 171, 72, 174);
+ coffeeBody.lineTo(120, 174);
+ coffeeBody.bezierCurveTo(134, 171, 142, 161, 141, 149);
+ coffeeBody.bezierCurveTo(141, 133, 134, 124, 128, 115);
+ coffeeBody.closePath();
+ coffeeBody.clip();
+ coffeeBody.imageSmoothingQuality = 'high';
+ coffeeBody.drawImage(source.canvas, 50, 151, 92, 21, 50, 115, 92, 60);
+ const torso = coffeeBody.createLinearGradient(50, 0, 142, 0);
+ torso.addColorStop(0, '#275d60');
+ torso.addColorStop(.22, '#478c87');
+ torso.addColorStop(.78, '#478c87');
+ torso.addColorStop(1, '#275d60');
+ coffeeBody.fillStyle = torso;
+ coffeeBody.fillRect(49, 114, 94, 61);
+ coffeeBody.restore();
  const coffeeTexture = coffeeBody.getImageData(0, 0, width, height).data;
 
  // Smooth falloff keeps the neck and the joints attached as the nearby pixels move.
