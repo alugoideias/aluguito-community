@@ -129,12 +129,12 @@ function stopMotion() {
 function showMotion(type) {
  clearTimeout(motionStop);
  broadcast('pet-state', type);
- const usesOriginalArt = builtins.some(skin => skin.animated !== false && skin.id === activeSkinId(read()));
+ const usesOriginalArt = builtins.some(skin => skin.id === activeSkinId(read()));
  const durations = {coffee: usesOriginalArt ? coffeeDuration : 2300, jumping: 1200, waving: 1400};
  motionStop = setTimeout(stopMotion, durations[type] || 2400);
 }
 async function playMotion(type) {
- if (!['idle', ...ambientMotions, 'coffee'].includes(type)) throw new Error('Movimento inválido.');
+ if (!['idle', ...ambientMotions, 'dancing', 'coffee'].includes(type)) throw new Error('Movimento inválido.');
  if (gesture || chatBusy) throw new Error('Aguarde o movimento ou a resposta atual.');
  if (type === 'idle') stopMotion();
  else showMotion(type);
@@ -163,7 +163,7 @@ function petMenu(){Menu.buildFromTemplate([
  {label:'Tamanho da conversa',submenu:[['Compacta',420,500],['Padrão',520,640],['Ampla',680,760]].map(([label,width,height])=>({label,click:()=>setConversation(null,{width,height})}))},
  {label:'Tamanho do Aluguito',submenu:[[.6,'Pequeno'],[.8,'Normal'],[1,'Grande'],[1.25,'Maior']].map(([scale,label])=>({label,type:'radio',checked:read().petScale===scale,click:()=>setScale(scale)}))},
  {label:'Reposicionar no canto direito',click:reposition},
- {label:'Pomodoro',submenu:[{label:'Iniciar ou retomar',click:async()=>{await save({focusTimer:focusAction(read(),'start')});broadcast('focus-update',focusView(read()));}},{label:'Pausar',click:async()=>{await save({focusTimer:focusAction(read(),'pause')});broadcast('focus-update',focusView(read()));}},{label:'Reiniciar',click:async()=>{await save({focusTimer:focusAction(read(),'reset')});broadcast('focus-update',focusView(read()));}}]},{label:'Movimentos',submenu:[['walking','Andar'],['flying','Voar'],['jumping','Pular'],['coffee','Tomar um café'],['idle','Parar']].map(([motion,label])=>({label,click:()=>playMotion(motion).catch(()=>{})}))},{label:'Aparência',submenu:skinList(read()).map(s=>({label:s.name,type:'radio',checked:activeSkinId(read())===s.id,click:async()=>{await save({skinId:s.id});broadcast('skin-changed',s.id);}}))},{label:'Ajustes',click:()=>showPanel('settings')},
+ {label:'Pomodoro',submenu:[{label:'Iniciar ou retomar',click:async()=>{await save({focusTimer:focusAction(read(),'start')});broadcast('focus-update',focusView(read()));}},{label:'Pausar',click:async()=>{await save({focusTimer:focusAction(read(),'pause')});broadcast('focus-update',focusView(read()));}},{label:'Reiniciar',click:async()=>{await save({focusTimer:focusAction(read(),'reset')});broadcast('focus-update',focusView(read()));}}]},{label:'Movimentos',submenu:[['walking','Andar'],['flying','Voar'],['jumping','Pular'],['dancing','Dançar'],['coffee','Tomar um café'],['idle','Parar']].map(([motion,label])=>({label,click:()=>playMotion(motion).catch(()=>{})}))},{label:'Aparência',submenu:skinList(read()).map(s=>({label:s.name,type:'radio',checked:activeSkinId(read())===s.id,click:async()=>{await save({skinId:s.id});broadcast('skin-changed',s.id);}}))},{label:'Ajustes',click:()=>showPanel('settings')},
  {type:'separator'},
  {label:'Ocultar',click:()=>{collapse();win.hide();}},
  {label:'Sair do Aluguito',click:()=>app.quit()}
@@ -291,7 +291,6 @@ handle('save-preferred-name', async input => {
 });
 handle('import-memory',async()=>{const result=await dialog.showOpenDialog(win,{title:'Importar memória Markdown',filters:[{name:'Markdown',extensions:['md','markdown']}],properties:['openFile']});if(result.canceled)return null;const file=result.filePaths[0];if(!/\.(md|markdown)$/i.test(file)||(await fs.stat(file)).size>120000)throw new Error('Selecione um arquivo MD de até 120 KB.');return memoryValue({text:await fs.readFile(file,'utf8'),enabled:true,name:path.basename(file)});});
 handle('export-memory',async input=>{const value=memoryValue(input),result=await dialog.showSaveDialog(win,{title:'Exportar memória',defaultPath:'Aluguito-memoria.md',filters:[{name:'Markdown',extensions:['md']}]});if(!result.canceled)await fs.writeFile(result.filePath,value.text,'utf8');return!result.canceled;});
-const coffeeAssets = new Map();
 handle('skin-image', async () => {
  const data = read(), id = activeSkinId(data);
  const builtin = builtins.find(skin => skin.id === id);
@@ -299,18 +298,11 @@ handle('skin-image', async () => {
  if (!skin) return null;
  try {
   const assets = path.join(__dirname, '../assets');
-  const coffeeFile = skin.animated === false ? null : builtin?.coffeeFile || 'aluguito-coffee-cores.png';
-  if (coffeeFile && !coffeeAssets.has(coffeeFile)) {
-   coffeeAssets.set(coffeeFile, 'data:image/png;base64,' +
-    (await fs.readFile(path.join(assets, coffeeFile))).toString('base64'));
-  }
   const file = builtin ? path.join(assets, builtin.file) : path.join(app.getPath('userData'), 'skins', id + '.png');
   return {
    url: 'data:image/png;base64,' + (await fs.readFile(file)).toString('base64'),
    id, animated: skin.animated !== false, format: skin.format || 'original', rows: skin.rows,
-   softPalette: Boolean(builtin?.softPalette), frontalMotion: Boolean(builtin?.frontalMotion),
-   coffeeDuration: builtin ? coffeeDuration : 2160,
-   coffeeUrl: coffeeAssets.get(coffeeFile), coffeeRow: builtin?.coffeeRow ?? 0
+   coffeeDuration: builtin ? coffeeDuration : 2160
   };
  } catch {
   return null;
@@ -453,7 +445,7 @@ handle('hide-panel',collapse);handle('pet-menu',petMenu);handle('toggle-panel',(
 handle('focus-action',async action=>{await save({focusTimer:focusAction(read(),action)});broadcast('focus-update',focusView(read()));return focusView(read());});
 handle('play-motion',playMotion);
 handle('begin-gesture',mode=>beginGesture(mode));handle('end-gesture',endGesture);
-handle('pet-state',state=>broadcast('pet-state',['idle','waving','jumping','walking','flying','coffee'].includes(state)?state:'idle'));
+handle('pet-state',state=>broadcast('pet-state',['idle','waving','jumping','walking','flying','dancing','coffee'].includes(state)?state:'idle'));
 if(!app.requestSingleInstanceLock()&&!smoke)app.quit();else{
 app.on('second-instance',()=>win&&showPanel('chat'));
 app.whenReady().then(async()=>{
@@ -761,10 +753,10 @@ app.whenReady().then(async()=>{
   await win.webContents.executeJavaScript('$("focus-quick").onclick()');
   assert.equal(focusView(read()).running,false);
   await win.webContents.executeJavaScript("window.aluguito.call('focus-action','reset')");
-  const skinDir=path.join(app.getPath('userData'),'skins');await fs.mkdir(skinDir,{recursive:true});await fs.copyFile(path.join(__dirname,'../assets/aluguito.png'),path.join(skinDir,'qa.png'));await save({skins:[{id:'qa',name:'Skin de teste'}]});
+  const skinDir=path.join(app.getPath('userData'),'skins');await fs.mkdir(skinDir,{recursive:true});await fs.copyFile(path.join(__dirname,'../assets/capivara-comunidade.png'),path.join(skinDir,'qa.png'));await save({skins:[{id:'qa',name:'Skin de teste',animated:false,format:'static'}]});
   const skinBefore={...petRect};await win.webContents.executeJavaScript("window.aluguito.call('select-skin','qa')");assert.ok((await win.webContents.executeJavaScript("window.aluguito.call('skin-image')")).url.startsWith('data:image/png;base64,'));assert.deepEqual(petRect,skinBefore);
   await fs.copyFile(path.join(__dirname,'../assets/icon.png'),path.join(skinDir,'qa-static.png'));await save({skins:[...read().skins,{id:'qa-static',name:'Imagem de teste',animated:false}]});await win.webContents.executeJavaScript("window.aluguito.call('select-skin','qa-static')");assert.equal(await win.webContents.executeJavaScript("(async()=>{for(let n=0;n<20;n++){const img=document.getElementById('sprite');if(img.classList.contains('static-skin'))return getComputedStyle(img).width==='192px';await new Promise(r=>setTimeout(r,20));}return false;})()"),true);
-  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','pixel')");await save({skins:[]});
+  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','capivara')");await save({skins:[]});
   const beforePanelMove={...petRect};beginGesture('panel-move',{x:0,y:0},true);applyGesturePoint({x:14,y:12});await endGesture();assert.deepEqual(petRect,beforePanelMove);assert.equal(read().conversationPosition,'free');
   const previousWidth=liveLayout.panel.width;beginGesture('panel-e',{x:0,y:0},true);applyGesturePoint({x:40,y:0});await endGesture();assert.ok(liveLayout.panel.width>=previousWidth);assert.deepEqual(petRect,beforePanelMove);
   beginGesture('pet-resize',{x:0,y:0},true);applyGesturePoint({x:-24,y:-24});await endGesture();assert.ok(read().petScale<.8);await setScale(.8);await setConversation('left',{width:520,height:640});
@@ -822,30 +814,27 @@ app.whenReady().then(async()=>{
   showPanel('chat');
   await win.webContents.executeJavaScript("(async()=>{renderState(await window.aluguito.call('status'));navigate('chat')})()");
   await pause(80);
-  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','cartoon')");
-  await pause(200);broadcast('pet-state','idle');await pause(80);
-  assert.equal(await win.webContents.executeJavaScript("(async()=>{const canvas=document.getElementById('pet-animation');const ctx=canvas.getContext('2d'); const before=ctx.getImageData(65,72,70,32).data;await new Promise(r=>setTimeout(r,240));const after=ctx.getImageData(65,72,70,32).data;return !canvas.hidden&&canvas.classList.contains('soft-palette')&&before.some((value,index)=>value!==after[index])})()"),true);
-  for (const {id} of builtins.filter(skin => skin.frontalMotion)) {
-   const skinId = JSON.stringify(id);
-   await win.webContents.executeJavaScript('window.aluguito.call("select-skin",' + skinId + ')');
-   const works = await win.webContents.executeJavaScript(
-    '(async()=>{for(let n=0;n<40;n++){if(skinData?.id===' + skinId + '&&petAnimation?.idle&&sprite.complete)break;' +
-    'await new Promise(r=>setTimeout(r,50));}if(skinData?.id!==' + skinId + '||!petAnimation?.idle||!sprite.naturalWidth)return false;' +
-    'const steady=reducedMotion.matches;changePet("idle");if(animationCanvas.hidden!==steady)return false;' +
-    'petAnimation.idle(0,"idle");const standing=animationCanvas.toDataURL();petAnimation.idle(270,"idle");' +
-    'if(standing===animationCanvas.toDataURL())return false;' +
-    'for(const motion of ["waving","thinking","walking","jumping","flying"]){changePet(motion);' +
-    'const first=sprite.style.transform;petFrame=motion==="thinking"?4:1;drawPetFrame();' +
-    'if(sprite.dataset.motion!==motion||!animationCanvas.hidden||(first===sprite.style.transform)!==steady)return false;}' +
-    'changePet("coffee");petAnimation.coffee(0);const first=animationCanvas.toDataURL();petAnimation.coffee(4500);' +
-    'return !animationCanvas.hidden&&first!==animationCanvas.toDataURL();})()'
-   );
-   assert.equal(works,true,id);
-  }
-  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','natal')");await pause(100);await playMotion('coffee');await pause(350);assert.equal(await win.webContents.executeJavaScript("document.getElementById('sprite').dataset.motion"),'coffee');await fs.writeFile(path.join(qaDir,'Aluguito-coffee.png'),(await win.webContents.capturePage()).toPNG());stopMotion();
-  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','pixel')");
+  const capybaraWorks = await win.webContents.executeJavaScript(`
+   (async()=>{
+    for(let n=0;n<40&&!petAnimation?.draw;n++)await new Promise(r=>setTimeout(r,50));
+    if(skinData?.id!=="capivara"||!petAnimation?.draw)return false;
+    for (const motion of ["idle","waving","thinking","walking","jumping","flying","dancing","coffee"]) {
+     changePet(motion);
+     if(sprite.dataset.motion!==motion||animationCanvas.hidden!==reducedMotion.matches)return false;
+     clearInterval(animationTick);
+     petAnimation.draw(0,motion);
+     const first=animationCanvas.toDataURL();
+     petAnimation.draw(480,motion);
+     if(first===animationCanvas.toDataURL())return false;
+    }
+    changePet("idle");
+    return true;
+   })()`);
+  assert.equal(capybaraWorks,true);
+  await playMotion('coffee');await pause(950);
+  await fs.writeFile(path.join(qaDir,'Aluguito-coffee.png'),(await win.webContents.capturePage()).toPNG());stopMotion();
   collapse();const anchorBefore={...petRect},boundsBefore=win.getBounds();
-  for(const type of ['walking','flying','jumping','coffee']){await playMotion(type);assert.ok(motionStop);await pause(250);assert.deepEqual(petRect,anchorBefore);assert.deepEqual(win.getBounds(),boundsBefore);assert.equal(await win.webContents.executeJavaScript("document.getElementById('sprite').dataset.motion"),type);stopMotion();}
+  for(const type of ['walking','flying','jumping','dancing','coffee']){await playMotion(type);assert.ok(motionStop);await pause(250);assert.deepEqual(petRect,anchorBefore);assert.deepEqual(win.getBounds(),boundsBefore);assert.equal(await win.webContents.executeJavaScript("document.getElementById('sprite').dataset.motion"),type);stopMotion();}
   const daytime = new Date(2026, 10, 26, 12);
   nextAmbientAt = +daytime - 1;
   maybeAnimate(new Date(2026, 10, 26, 2));
@@ -909,29 +898,29 @@ app.whenReady().then(async()=>{
   const dockedBounds = win.getBounds();
   const bottomGap = taskbarEdge-dockedBounds.y-dockedBounds.height;
   assert.ok(bottomGap>=0&&bottomGap<=2,JSON.stringify({bottomGap,dockedBounds,workArea,bounds:liveLayout.bounds}));
-  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','frontal')");
+  await win.webContents.executeJavaScript("window.aluguito.call('select-skin','capivara')");
   assert.equal(await win.webContents.executeJavaScript(
-   '(async()=>{for(let n=0;n<40&&skinData?.id!=="frontal";n++)await new Promise(r=>setTimeout(r,50));' +
-   'const pet=talk.getBoundingClientRect();return skinData?.id==="frontal"&&' +
-   'petArt.classList.contains("frontal-art")&&Math.abs(pet.bottom-innerHeight)<=2;})()'
+   '(async()=>{for(let n=0;n<40&&skinData?.id!=="capivara";n++)await new Promise(r=>setTimeout(r,50));' +
+   'const pet=talk.getBoundingClientRect();return skinData?.id==="capivara"&&' +
+   'Boolean(petAnimation?.draw)&&Math.abs(pet.bottom-innerHeight)<=2;})()'
   ),true);
   await fs.writeFile(path.join(qaDir,'Aluguito-junto-a-barra.png'),(await win.webContents.capturePage()).toPNG());
   if (process.env.ALUGUITO_MOTION_QA) {
    const frames = {
-    idle: [0, 220, 410, 820, 860, 945],
+    idle: [0, 1100, 1710, 1780, 1800, 1900],
     waving: [180, 360],
     thinking: [0, 720],
-    coffee: [700, 1800, 3300, 4020, 4900, 6450],
+    coffee: [0, 450, 900, 1550, 2350, 3350],
     walking: [0, 180, 360, 540, 720, 900],
     jumping: [0, 180, 360, 540, 720, 900],
-    flying: [0, 180, 360, 540, 720, 900]
+    flying: [0, 180, 360, 540, 720, 900], dancing: [0, 160, 320, 480, 640]
    };
    await win.webContents.executeJavaScript('clearInterval(spriteTick)');
    for (const {id} of builtins) {
     await win.webContents.executeJavaScript('window.aluguito.call("select-skin",' + JSON.stringify(id) + ')');
     const loaded = await win.webContents.executeJavaScript(
      '(async()=>{for(let n=0;n<40;n++){if(skinData?.id===' + JSON.stringify(id) +
-     '&&petAnimation?.coffee)return true;await new Promise(r=>setTimeout(r,50));}return false;})()'
+     '&&petAnimation?.draw)return true;await new Promise(r=>setTimeout(r,50));}return false;})()'
     );
     assert.equal(loaded, true);
     if (process.env.ALUGUITO_COFFEE_CLIP) {
@@ -940,7 +929,7 @@ app.whenReady().then(async()=>{
       'const preview=new OffscreenCanvas(192,208);const ctx=preview.getContext("2d");' +
       'const filter=getComputedStyle(animationCanvas).filter;const images=[];' +
       'const buffer=document.createElement("canvas");buffer.width=192;buffer.height=208;const out=buffer.getContext("2d");' +
-      'for(let t=0;t<skinData.coffeeDuration;t+=100){petAnimation.coffee(t,"coffee");' +
+      'for(let t=0;t<skinData.coffeeDuration;t+=100){petAnimation.draw(t,"coffee");' +
       'ctx.clearRect(0,0,192,208);ctx.filter=filter;ctx.drawImage(animationCanvas,0,0);' +
       'out.clearRect(0,0,192,208);out.drawImage(preview,0,0);images.push(buffer.toDataURL("image/png").split(",")[1]);}' +
       'return images;})()'
@@ -958,7 +947,7 @@ app.whenReady().then(async()=>{
       const shot = await win.webContents.executeJavaScript(
        '(() => {changePet(' + JSON.stringify(motion) + '); clearInterval(animationTick); clearTimeout(petReset);' +
        'for(const animation of petFrameBox.getAnimations()){animation.pause();animation.currentTime=' + time + ';}' +
-       'if (!animationCanvas.hidden && (petState==="coffee" || idleStates.includes(petState))) {const draw=petState==="coffee"?petAnimation.coffee:petAnimation.idle;draw(' + time + ',petState);}' +
+       'if (!animationCanvas.hidden) petAnimation.draw(' + time + ',petState);' +
        'else {petFrame=' + Math.floor(time / 180) + ';drawPetFrame();}' +
        'const box=talk.getBoundingClientRect(); return {x:Math.floor(box.x),y:Math.floor(box.y),width:Math.ceil(box.width),height:Math.ceil(box.height)};' +
        '})()'
@@ -970,7 +959,7 @@ app.whenReady().then(async()=>{
     }
    }
   }
-  console.log(JSON.stringify({passed:true,ui,compatibleModelUi:true,googleAccountChat:true,personalReminders:true,dailyOverview:true,dailyUpdates:true,mcpWriteSettings:true,compactSettings:true,animatedFace:true,ambientMotion:true,pomodoro:true,coffeeAnimation:true,frontalSkins:true,animatedSkins:true,walkingAndFlying:true,anchoredMotions:true,plainCartoon:true,freeResize:true,independentPanelMove:true,mouseDrag:true,mascotActivation:true,singleWindow:true,collapsed:true,keyRetainedAfterReload:true,encryptedStorage:true}));app.exit(0);
+  console.log(JSON.stringify({passed:true,ui,compatibleModelUi:true,googleAccountChat:true,personalReminders:true,dailyOverview:true,dailyUpdates:true,mcpWriteSettings:true,compactSettings:true,animatedFace:true,ambientMotion:true,pomodoro:true,coffeeAnimation:true,capybaraMotions:true,customSkins:true,walkingAndFlying:true,anchoredMotions:true,freeResize:true,independentPanelMove:true,mouseDrag:true,mascotActivation:true,singleWindow:true,collapsed:true,keyRetainedAfterReload:true,encryptedStorage:true}));app.exit(0);
  }catch(e){await fs.writeFile(path.join(app.getPath('userData'),'failure.png'),(await win.webContents.capturePage()).toPNG()).catch(()=>{});console.error(redactError(e.stack||e));app.exit(1);}}else{
   focusInterval=setInterval(focusTick,1000);focusTick();win.show();tray=new Tray(nativeImage.createFromPath(path.join(__dirname,'../assets/icon.png')).crop({x:76,y:63,width:104,height:83}).resize({width:32}));tray.setToolTip('Aluguito');tray.setContextMenu(Menu.buildFromTemplate([{label:'Conversar',click:()=>showPanel('chat')},{label:'Agenda',click:()=>showPanel('agenda')},{label:'Meu dia',click:()=>showPanel('daily')},{label:'Tarefas',click:()=>showPanel('personal')},{label:'Ajustes',click:()=>showPanel('settings')},{label:'Mostrar Aluguito',click:()=>{win.show();win.focus();}},{type:'separator'},{label:'Sair',click:()=>app.quit()}]));tray.on('double-click',()=>{win.show();win.focus();});setInterval(reminders,30000);reminders();
   if (process.platform === 'win32' && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE &&

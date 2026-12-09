@@ -1,340 +1,166 @@
-// Coordinates are measured on the existing 192 × 208 desktop sprite.
-const petArtProfiles = {
- pixel: {
-  pivot: [115, 123], hand: [129, 143], cup: [95, 135, 98],
-  left: {pivot: [73, 123], hand: [61, 143], arm: [[74, 115], [77, 120], [72, 130],
-   [70, 141], [64, 151], [53, 152], [47, 138], [55, 127], [64, 120]]},
-  sipEyes: [[[72, 83], [119, 91]], [[73, 85], [120, 95]]],
-  arm: [[111, 121], [115, 116], [125, 121], [141, 133], [138, 147],
-   [135, 153], [127, 154], [120, 146], [119, 138], [116, 130]]
- },
- cartoon: {
-  center: 101, neck: 116,
-  eyes: [[[80, 87], [124, 87]], [[72, 88], [125, 88]], [[68, 87], [115, 87]]],
-  pivot: [124, 126], hand: [138, 155], cup: [102, 138, 101],
-  left: {pivot: [80, 126], hand: [66, 156], arm: [[80, 117], [85, 122], [83, 132],
-   [77, 142], [77, 152], [80, 162], [76, 173], [64, 175], [49, 171],
-   [47, 151], [58, 138], [66, 131], [70, 121]]},
-  arm: [[121, 117], [132, 118], [157, 139], [162, 164], [146, 172],
-   [130, 174], [123, 165], [124, 153], [128, 140], [123, 132]]
- }
-};
-const artWidth = 192;
-const artHeight = 208;
-const tau = 2 * Math.PI;
+// The control points follow the capybara's face, paws and feet on the desktop canvas.
+const capybaraMotions = ['idle', 'waving', 'thinking', 'walking', 'jumping', 'flying', 'dancing', 'coffee'];
+const capybaraEyeX = [62, 128];
+const capybaraEyeY = 70;
+const fullTurn = Math.PI * 2;
 
-function easeEdge(value) {
+function easeMotion(value) {
  const t = Math.max(0, Math.min(1, value));
  return t * t * (3 - 2 * t);
 }
-function artSurface() {
- return new OffscreenCanvas(artWidth, artHeight).getContext('2d', {willReadFrequently: true});
+
+function capybaraPose(time, motion) {
+ const wave = period => Math.sin(time * fullTurn / period);
+ const pose = { headX: 0, headY: -1.2 * wave(3000), tilt: 0.018 * wave(3600),
+  pawX: 0, leftPaw: 0, rightPaw: 0, stride: 0, lift: 0, squash: 0, cup: 0 };
+ switch (motion) {
+  case 'waving':
+   pose.rightPaw = (10 + 4 * wave(360)) * easeMotion(time / 180) * easeMotion((1400 - time) / 220);
+   pose.tilt = -0.08;
+   break;
+  case 'thinking':
+   pose.headX = 2 * wave(2300);
+   pose.tilt = 0.075 * wave(2900);
+   pose.rightPaw = 2 + wave(1800);
+   break;
+  case 'walking':
+   pose.stride = 8 * wave(640);
+   pose.headX = 2 * wave(640);
+   pose.leftPaw = -3 * wave(640);
+   pose.rightPaw = 3 * wave(640);
+   pose.lift = 2 * Math.abs(wave(640));
+   break;
+  case 'jumping': {
+   const flight = Math.max(0, Math.min(1, (time - 170) / 770));
+   pose.lift = 19 * Math.sin(Math.PI * flight);
+   pose.squash = time < 170 ? 6 * Math.sin(Math.PI * time / 170) :
+    4 * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - 940) / 220)));
+   pose.leftPaw = pose.rightPaw = 4 * Math.sin(Math.PI * flight);
+   break;
+  }
+  case 'flying':
+   pose.lift = 8 + 5 * wave(1050);
+   pose.tilt = 0.07 * wave(1400);
+   pose.leftPaw = pose.rightPaw = 5 + 3 * wave(680);
+   pose.pawX = -3;
+   break;
+  case 'dancing':
+   pose.stride = 6 * wave(660);
+   pose.headX = 4 * wave(660);
+   pose.tilt = 0.10 * wave(660);
+   pose.lift = 4 * Math.abs(wave(660));
+   pose.leftPaw = 3 * (1 + wave(660));
+   pose.rightPaw = 3 * (1 - wave(660));
+   break;
+  case 'coffee':
+   pose.cup = easeMotion((time - 150) / 520) * easeMotion((3800 - time) / 500);
+   pose.sip = easeMotion((time - 1000) / 750) * easeMotion((2950 - time) / 700);
+   pose.leftPaw = pose.rightPaw = 4 * pose.cup + 7 * pose.sip;
+   pose.pawX = 4 * pose.cup;
+   pose.headY = 2 * pose.sip;
+   break;
+ }
+ return pose;
 }
-function traceArm(context, points) {
+
+function drawCapybaraCup(context, source, pose) {
+ if (!pose.cup) return;
+ context.save();
+ context.translate(96, 151 - 42 * pose.sip - pose.lift);
+ context.globalAlpha = pose.cup;
+ context.lineWidth = 2.5;
+ context.strokeStyle = '#17383d';
+ context.fillStyle = '#f4cc85';
  context.beginPath();
- for (const [x, y] of points) context.lineTo(x, y);
- context.closePath();
-}
-function readPose(context, image, size, column) {
- context.clearRect(0, 0, artWidth, artHeight);
- context.drawImage(image, column * size, 0, size, size === 256 ? size : artHeight,
-  0, size === 256 ? 16 : 0, artWidth, size === 256 ? 192 : artHeight);
-}
-function paintEyelid(context, eyeLayer, pose, source, target, radius = [16, 16]) {
- const [x, y] = target;
- eyeLayer.clearRect(0, 0, artWidth, artHeight);
- eyeLayer.globalCompositeOperation = 'source-over';
- eyeLayer.drawImage(pose.canvas, x - source[0], y - source[1]);
- eyeLayer.globalCompositeOperation = 'destination-in';
- eyeLayer.save();
- eyeLayer.translate(x, y + 1);
- eyeLayer.scale(...radius);
- const feather = eyeLayer.createRadialGradient(0, 0, .71, 0, 0, 1);
- feather.addColorStop(0, '#fff');
- feather.addColorStop(1, '#fff0');
- eyeLayer.fillStyle = feather;
- eyeLayer.fillRect(-20, -20, 40, 40);
- eyeLayer.restore();
- context.drawImage(eyeLayer.canvas, 0, 0);
-}
-function makeExpressions(neutral, profile, expressionPose) {
- const {eyes, blinkColumns = [3, 2], eyelidRadius} = profile;
- const pose = artSurface(), expression = artSurface(), layer = artSurface();
- const textures = [neutral.getImageData(0, 0, artWidth, artHeight).data];
- if (profile.useBlinkFrame) {
-  expressionPose(pose, blinkColumns[0]);
-  textures.push(pose.getImageData(0, 0, artWidth, artHeight).data);
-  return textures;
- }
- for (const [index, column] of blinkColumns.entries()) {
-  expressionPose(pose, column);
-  expression.clearRect(0, 0, artWidth, artHeight);
-  expression.drawImage(neutral.canvas, 0, 0);
-  for (let i = 0; i < eyes[0].length; i++) {
-   paintEyelid(expression, layer, pose, eyes[index + 1][i], eyes[0][i], eyelidRadius);
-  }
-  textures.push(expression.getImageData(0, 0, artWidth, artHeight).data);
- }
- return textures;
-}
-function createIdleMotion(neutral, profile, context, expressionPose) {
- const textures = makeExpressions(neutral, profile, expressionPose);
- const output = context.createImageData(artWidth, artHeight);
- const rows = Array.from({length: artHeight}, (_, y) => ({
-  head: easeEdge((profile.neck + 14 - y) / 28),
-  torso: easeEdge((182 - y) / 45)
- }));
- const features = Array.from({length: artHeight}, (_, y) =>
-  Array.from({length: artWidth}, (_, x) => {
-   const offset = x - profile.center;
-   const hand = easeEdge((Math.abs(offset) - 15) / 16) *
-    easeEdge((y - profile.neck - 5) / 16) * easeEdge((181 - y) / 18);
-   const mouth = easeEdge((24 - Math.abs(offset)) / 10) *
-    easeEdge((13 - Math.abs(y - 105)) / 8);
-   const eye = Math.max(...profile.eyes[0].map(([ex, ey]) =>
-    easeEdge((14 - Math.hypot(x - ex, y - ey)) / 7)));
-   return {hand, eye, mouth};
-  })
- );
- return function drawIdle(time, motion) {
-  const beat = time / 540 * tau;
-  const sway = Math.sin(beat / 2);
-  const headTilt = .065 * sway + (motion === 'thinking' ? -.055 : 0);
-  const pulse = Math.cos(beat);
-  const breathing = 1.7 * pulse;
-  const gaze = (motion === 'thinking' ? -2.1 : 1.7 * Math.sin(beat / 4));
-  const blinkTime = (time + 600) % 2800;
-  const blink = (textures.length - 1) * Math.max(0, 1 - Math.abs(blinkTime - 1460) / 92);
-  const lidA = Math.floor(blink), lidB = Math.ceil(blink), lidMix = blink - lidA;
-  const a = textures[lidA], b = textures[lidB];
-  for (let y = 0; y < artHeight; y++) {
-   const {head, torso} = rows[y];
-   for (let x = 0; x < artWidth; x++) {
-    const {hand, eye, mouth} = features[y][x];
-    const side = x < profile.center ? -1 : 1;
-    const shoulder = 2.7 * side * sway + pulse;
-    const wave = motion === 'waving' && side === -1 ? 3.5 * (1 + pulse) : 0;
-    // Sample backward through the pose so the head pivots without tearing at the neck.
-    const sx = x - 2.5 * torso * sway - head * (1.8 * sway - (y - profile.neck) * headTilt) -
-     hand * shoulder * .6 - eye * gaze;
-    const sy = y - torso * breathing - head * ((x - profile.center) * headTilt + 1.2 * pulse) +
-     hand * (shoulder + wave) - mouth * pulse * .7;
-    const dest = (y * artWidth + x) * 4;
-    sampleArt(a, b, lidMix, sx, sy, output.data, dest);
-   }
-  }
-  context.putImageData(output, 0, 0);
- };
-}
-
-function sampleArt(a, b, mix, x, y, output, dest) {
- const left = Math.floor(x), top = Math.floor(y);
- if (left < 0 || top < 0 || left >= artWidth - 1 || top >= artHeight - 1) {
-  output[dest + 3] = 0;
-  return;
- }
- const tx = x - left, ty = y - top;
- const topPixel = (top * artWidth + left) * 4;
- const bottomPixel = topPixel + artWidth * 4;
- for (let channel = 0; channel < 4; channel++) {
-  const t = topPixel + channel, d = bottomPixel + channel;
-  const first = (a[t] + (a[t + 4] - a[t]) * tx) * (1 - ty) + (a[d] + (a[d + 4] - a[d]) * tx) * ty;
-  const second = a === b ? first : (b[t] + (b[t + 4] - b[t]) * tx) * (1 - ty) + (b[d] + (b[d + 4] - b[d]) * tx) * ty;
-  output[dest + channel] = first + (second - first) * mix;
- }
-}
-
-function paintCoffeeMug(context, x, y, pixel) {
- context.save();
- context.translate(Math.round(x), Math.round(y));
- const outline = '#283136', rim = '#fff2d7', coffee = '#6e3d26';
- if (pixel) {
-  context.fillStyle = outline;
-  context.fillRect(18, 5, 8, 3);
-  context.fillRect(23, 8, 3, 7);
-  context.fillRect(18, 15, 8, 3);
-  context.fillRect(0, 2, 21, 17);
-  context.fillRect(3, 19, 15, 3);
-  context.fillStyle = '#387e82';
-  context.fillRect(1, 4, 19, 14);
-  context.fillRect(4, 18, 13, 2);
-  context.fillStyle = '#8cc8b5';
-  context.fillRect(2, 6, 5, 11);
-  context.fillStyle = rim;
-  context.fillRect(1, 0, 19, 5);
-  context.fillStyle = coffee;
-  context.fillRect(3, 1, 15, 2);
- } else {
-  context.lineWidth = 2.4;
-  context.strokeStyle = outline;
-  context.beginPath(); context.ellipse(21, 11, 5, 5.5, 0, 0, tau); context.stroke();
-  const glaze = context.createLinearGradient(0, 0, 21, 0);
-  glaze.addColorStop(0, '#7abaae');
-  glaze.addColorStop(.6, '#387e82');
-  glaze.addColorStop(1, '#225b65');
-  context.fillStyle = glaze;
+ context.ellipse(11, 2, 5, 4, 0, 0, fullTurn);
+ context.stroke();
+ context.beginPath();
+ context.roundRect(-12, -5, 24, 16, [3, 3, 6, 6]);
+ context.fill();
+ context.stroke();
+ context.fillStyle = '#68473b';
+ context.beginPath();
+ context.ellipse(0, -4, 10, 2.5, 0, 0, fullTurn);
+ context.fill();
+ context.lineCap = 'round';
+ for (const side of [-1, 1]) {
   context.beginPath();
-  context.roundRect(0, 2, 21, 20, [3, 3, 6, 6]);
-  context.fill();
+  context.moveTo(side * 39, -9 + 25 * pose.sip);
+  context.quadraticCurveTo(side * 30, 11 + 10 * pose.sip, side * 15, 4);
+  context.lineWidth = 12;
+  context.strokeStyle = '#17383d';
   context.stroke();
-  context.fillStyle = rim;
-  context.beginPath(); context.ellipse(10.5, 3, 10.5, 3, 0, 0, tau); context.fill();
-  context.fillStyle = coffee;
-  context.beginPath(); context.ellipse(10.5, 3, 7.8, 1.7, 0, 0, tau); context.fill();
- }
- context.restore();
-}
-
-function prepareWing(neutral, body, {arm: points, pivot, hand}) {
- const layer = artSurface();
- traceArm(layer, points);
- layer.clip();
- layer.drawImage(neutral.canvas, 0, 0);
- body.globalCompositeOperation = 'destination-out';
- traceArm(body, points);
- body.fill();
- body.globalCompositeOperation = 'source-over';
- const [x, y] = pivot;
- body.save();
- body.beginPath();
- body.ellipse(x, y - 2, 4, 4.5, 0, 0, tau);
- body.clip();
- body.drawImage(neutral.canvas, 0, 0);
- body.restore();
- const dx = hand[0] - x, dy = hand[1] - y;
- const angle = Math.atan2(dy, dx), length = Math.hypot(dx, dy);
- return {layer: layer.canvas, x, y, angle, length, hand};
-}
-
-function poseWing(context, wing, targetX, targetY) {
- const dx = targetX - wing.x, dy = targetY - wing.y;
- context.save();
- context.translate(wing.x, wing.y);
- context.rotate(Math.atan2(dy, dx));
- context.scale(Math.hypot(dx, dy) / wing.length, 1);
- context.rotate(-wing.angle);
- context.drawImage(wing.layer, -wing.x, -wing.y);
- context.restore();
-}
-
-function paintSteam(context, x, y, time, opacity, pixel, palette) {
- context.save();
- const phase = (time % 1700) / 1700;
- context.globalAlpha = opacity * Math.sin(Math.PI * phase) * .65;
- const drift = phase * 3;
- if (pixel) {
-  context.fillStyle = palette;
-  context.fillRect(Math.round(x + drift), Math.round(y - 7 - drift), 2, 3);
-  context.fillRect(Math.round(x + drift + 2), Math.round(y - 10 - drift), 2, 3);
-  context.fillRect(Math.round(x + drift + 1), Math.round(y - 13 - drift), 2, 3);
- } else {
-  context.translate(x + drift, y - drift);
-  context.strokeStyle = palette;
-  context.lineWidth = 1.6;
-  context.lineCap = 'round';
-  context.beginPath();
-  context.moveTo(0, -4);
-  context.bezierCurveTo(-3, -8, 5, -8, 2, -13);
+  context.lineWidth = 9;
+  context.strokeStyle = '#438c8a';
   context.stroke();
  }
- context.restore();
-}
-
-function createCoffeeMotion(image, neutral, profile, context) {
- const body = artSurface();
- const closedEyes = artSurface(), pose = artSurface(), eyeLayer = artSurface();
- const pixel = !profile.eyes;
- body.drawImage(neutral.canvas, 0, 0);
- const leftWing = prepareWing(neutral, body, profile.left);
- const rightWing = prepareWing(neutral, body, profile);
- const [cupX, holdY, beakY] = profile.cup;
- readPose(pose, image, pixel ? 192 : 256, 2);
- const open = pixel ? profile.sipEyes[0] : profile.eyes[0];
- const closed = pixel ? profile.sipEyes[1] : profile.eyes[2];
- for (let i = 0; i < open.length; i++) {
-  paintEyelid(closedEyes, eyeLayer, pose, closed[i], open[i]);
- }
- return function drawCoffee(time) {
-  const grasp = easeEdge(time / 600) * easeEdge((7160 - time) / 580);
-  const lift = easeEdge((time - 3600) / 900) * easeEdge((6220 - time) / 800);
-  const sip = easeEdge((time - 4440) / 300) * easeEdge((5530 - time) / 300);
-  const centerX = cupX + .6 * Math.sin(time / 425) * (1 - lift);
-  const rimY = holdY + (beakY - holdY) * lift + .55 * Math.sin(time / 475) * (1 - lift);
-  const gripY = rimY + 14;
-  context.clearRect(0, 0, artWidth, artHeight);
-  context.imageSmoothingEnabled = !pixel;
-  context.drawImage(body.canvas, 0, 0);
-  if (sip > 0) {
-   context.globalAlpha = sip;
-   context.drawImage(closedEyes.canvas, 0, 0);
-   context.globalAlpha = 1;
-  }
-
-  const gripSpacing = pixel ? 13 : 16;
-  for (const [wing, side] of [[leftWing, -1], [rightWing, 1]]) {
-   const [x, y] = wing.hand;
-   poseWing(context, wing, x + (centerX + side * gripSpacing - x) * grasp, y + (gripY - y) * grasp);
-  }
-
+ for (const [side, pawX] of [[-1, 55], [1, 137]]) {
   context.save();
-  context.globalAlpha = easeEdge((grasp - .45) * 2.6);
-  paintCoffeeMug(context, centerX - 10.5, rimY, pixel);
+  context.translate(side * 14, 4);
+  context.rotate(side * -.30);
+  context.beginPath();
+  context.ellipse(0, 0, 6.5, 5, 0, 0, fullTurn);
+  context.clip();
+  context.drawImage(source, pawX - 6, 137, 12, 11, -7, -6, 14, 12);
   context.restore();
-  paintSteam(context, centerX - 2, rimY, time, grasp * (1 - lift), pixel, '#a4775e');
-  paintSteam(context, centerX + 3, rimY, time + 430, grasp * (1 - lift), pixel, '#eae0cd');
- };
-}
-
-const frontalFace = {
- center: 96, neck: 110,
- eyes: [[[71,77],[122,77]],[[71,80],[122,80]]],
- blinkColumns: [1], eyelidRadius: [20, 19]
-};
-const costumeFaces = {
- aventureiro: {neck: 116, eyes: [[[75, 89], [116, 89]]]},
- natal: {neck: 122, eyes: [[[74, 94], [117, 94]]]},
- cientista: {neck: 114, eyes: [[[75, 80], [120, 80]]]}
-};
-const coffeeFrameStarts = [0, 1500, 3400, 4350, 5100, 6100];
-
-function loadPetImage(source) {
- const image = new Image();
- image.src = source;
- return image.decode().then(() => image);
-}
-
-async function createFrontalAnimation(canvas, source, coffeeSource, profile) {
- const [atlas, coffee] = await Promise.all([loadPetImage(source), loadPetImage(coffeeSource)]);
- const context = canvas.getContext('2d'), neutral = artSurface();
- readPose(neutral, atlas, 256, 0);
- return {
-  idle: createIdleMotion(neutral, profile, context, (target, column) => readPose(target, atlas, 256, column)),
-  idleStates: ['idle'],
-  coffee(time) {
-   const frame = coffeeFrameStarts.findLastIndex(start => time >= start);
-   context.clearRect(0, 0, artWidth, artHeight);
-   context.drawImage(coffee, (frame % 3) * 512, Math.floor(frame / 3) * 512,
-    512, 512, 0, 16, artWidth, 192);
-  }
- };
-}
-
-function createPetAnimation(canvas, {url: source, id, coffeeUrl, frontalMotion}) {
- if (frontalMotion) {
-  const costume = costumeFaces[id];
-  const profile = costume ? {...frontalFace, ...costume, useBlinkFrame: true} : frontalFace;
-  return createFrontalAnimation(canvas, source, coffeeUrl, profile);
  }
- const profile = petArtProfiles[id];
- if (!profile) return null;
- return loadPetImage(source).then(image => {
-  const neutral = artSurface();
-  readPose(neutral, image, profile.eyes ? 256 : 192, 0);
-  const context = canvas.getContext('2d');
+ context.restore();
+}
+
+async function createPetAnimation(canvas, skin) {
+ if (skin.id !== 'capivara') return null;
+ const image = new Image();
+ image.src = skin.url;
+ await image.decode();
+ const { width, height } = canvas;
+ const context = canvas.getContext('2d', { willReadFrequently: true });
+ const source = new OffscreenCanvas(width, height).getContext('2d');
+ source.imageSmoothingQuality = 'high';
+ const scale = Math.min(width / image.width, height / image.height);
+ const w = image.width * scale, h = image.height * scale;
+ source.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+ const texture = source.getImageData(0, 0, width, height).data;
+ const output = context.createImageData(width, height);
+
+ // Smooth falloff keeps the neck and the joints attached as the nearby pixels move.
+ const weights = Array.from({ length: width * height }, (_, index) => {
+  const x = index % width, y = Math.floor(index / width);
+  const side = x < width / 2 ? -1 : 1;
+  const pawX = side < 0 ? 55 : 137;
   return {
-   idle: profile.eyes ? createIdleMotion(neutral, profile, context,
-    (target,column) => readPose(target,image,256,column)) : null,
-   coffee: createCoffeeMotion(image, neutral, profile, context)
+   head: easeMotion((130 - y) / 29),
+   paw: easeMotion(1 - Math.hypot((x - pawX) / 27, (y - 139) / 28)),
+   foot: easeMotion((y - 157) / 25) * easeMotion((Math.abs(x - 96) - 2) / 22),
+   side
   };
  });
+
+ function draw(time, motion) {
+  const pose = capybaraPose(time, motion);
+  const blink = easeMotion(1 - Math.abs((time % 3900) - 1800) / 140);
+  const pixels = output.data;
+  for (let index = 0; index < weights.length; index++) {
+   const x = index % width, y = Math.floor(index / width);
+   const { head, paw, foot, side } = weights[index];
+   const shift = pose.stride * side;
+   const sx = Math.round(x - head * (pose.headX - (y - 102) * pose.tilt) + side * pose.pawX * paw - shift * foot * .35);
+   const sy = Math.round(y + pose.lift - pose.squash * (190 - y) / 168 -
+    head * (pose.headY + (x - 96) * pose.tilt) +
+    (side < 0 ? pose.leftPaw : pose.rightPaw) * paw * 1.65 + Math.max(0, shift) * foot);
+   const to = index * 4;
+   if (sx < 0 || sx >= width || sy < 0 || sy >= height) {
+    pixels[to + 3] = 0;
+    continue;
+   }
+   let from = (sy * width + sx) * 4;
+   if (blink > .25 && Math.abs(sy - capybaraEyeY) > (1 - blink) * 10 + 1) {
+    const eye = capybaraEyeX.find(center => Math.hypot((sx - center) / 8, (sy - capybaraEyeY) / 10) < 1);
+    if (eye !== undefined) from = (sy * width + eye + (sx < eye ? -10 : 10)) * 4;
+   }
+   for (let channel = 0; channel < 4; channel++) pixels[to + channel] = texture[from + channel];
+  }
+  context.putImageData(output, 0, 0);
+  drawCapybaraCup(context, source.canvas, pose);
+ }
+ return { motions: capybaraMotions, draw };
 }

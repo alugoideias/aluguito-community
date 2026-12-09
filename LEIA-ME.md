@@ -8,35 +8,18 @@
 - Agenda, E-mails e Memória ficam em **Ajustes**. O botão ☰ abre a lista de conversas na lateral.
 - O logo da Alugo Ideias e a versão ficam em **Ajustes → Sobre**. No primeiro uso, o Aluguito pergunta como pode chamar você. O nome pode ser editado ou apagado em **Ajustes → Meus dados → Memória**.
 
-# Ajustes da versão 0.2.5
-
-- Em repouso, as skins sem pixel movimentam os olhos, piscam e inclinam a cabeça enquanto o tronco e os braços acompanham o ritmo do Pixel.
-- A animação de café usa o desenho original de cada skin, com o mesmo gesto nas quatro skins. O Aluguito segura a xícara quente com as duas mãos por cerca de três segundos antes de levá-la ao bico. O gesto completo dura aproximadamente sete segundos.
-
-# Ajustes da versão 0.2.4
-
-- Ajustes organizados por categoria, com **Salvar ajustes** sempre visível.
-- Padrão sem pixel, Natal e Aventureiro ganham uma dancinha contínua em repouso, com uma paleta mais próxima do Padrão pixel.
-- A opção **Aparência → Movimentos espontâneos** vem ativada. Entre 8h e 20h, com o mascote visível, a conversa recolhida e o Pomodoro parado, ele pode andar, pular ou voar no lugar, em intervalos aleatórios de 30 a 60 minutos. As animações de resposta, pausa, café e reunião têm prioridade.
-
-# Ajustes da versão 0.2.3
-
-- Padrão (sem pixel) disponível como skin própria, junto com Padrão (pixel), Aventureiro e Natal.
-- Natal, Aventureiro e Padrão sem pixel olham de frente para a pessoa.
-- Café com cores alinhadas às respectivas skins e versões frontais.
-- Andar, voar, pular e tomar café acontecem dentro da posição atual. As animações não movem a janela. Para reposicionar, clique e arraste.
-
 # Novidades da versão 0.2.3
 
 - Pomodoro: ícone da maçã junto ao mascote inicia ou pausa o timer. Em **Ajustes → Meus dados → Pomodoro**, use Iniciar Pomodoro, Pausar e Reiniciar e defina os minutos de foco e descanso (25/5 inicialmente). A pausa começa ao terminar o foco; o próximo foco depende de você iniciar. Avisos funcionam enquanto o aplicativo está aberto.
-- Café animado: no coffee time ele levanta a caneca e toma um gole. Use ••• → Movimentos → Tomar um café ou Ver animação de café em Ajustes para ver na hora. Há versões Padrão, Aventureiro e Natal.
+- Café animado: no coffee time ele levanta a caneca e toma um gole. Use ••• → Movimentos → Tomar um café ou Ver animação de café em Ajustes para ver na hora.
 - Frases durante o dia: habilite em **Ajustes → Meus dados → Pomodoro** e escolha o intervalo (15 a 240 minutos). Água, alongamento e coffee time entre 8h e 20h; aguardam durante o Pomodoro e as respostas.
 
 - Memória em Markdown: escreva, importe, exporte, salve ou desative na aba Memória. A cópia salva fica protegida no computador e, quando ativa, vai ao modelo selecionado nas perguntas.
 - Vários MCPs: nomeie cada conexão em **Ajustes → Integrações**. Na conversa, abra **Projetos** e marque quais MCPs quer consultar. Cada servidor mantém suas próprias permissões.
 - O **Meu dia** consulta os MCPs conectados que autorizaram a listagem de tarefas. Ele indica os projetos desconectados, indisponíveis ou sem permissão para listar tarefas.
 - Em **Ajustes → Agendamentos**, escolha um projeto com permissão para atualizar métricas do Instagram, o canal e o horário diário. Confira a ação antes de salvar. O Aluguito deve estar aberto no horário escolhido.
-- Aparência: escolha a skin em Ajustes ou no menu de três pontos. Importe uma imagem PNG/WebP (estática, de preferência transparente) ou o atlas animado original (1536 × 1872, 1536 × 2288, ou atlas 6 × 4 de 1536 × 1024). Tamanho e posição são preservados. O visual padrão da edição pública é a Capivara (Comunidade). A opção Frontal (estilo 3D) também está disponível. Os visuais clássicos (pixel e sem pixel), Aventureiro, Natal e Cientista também estão disponíveis. O Aventureiro usa a referência do Explora; Natal usa gorro e estrela na testa. No menu ••• → Movimentos, escolha Andar, Voar ou Pular. Ao terminar uma resposta, o mascote salta automaticamente. Todos os movimentos ocorrem no lugar e não alteram a posição da janela.
+- Aparência: escolha a skin em Ajustes ou no menu de três pontos. Importe uma imagem PNG/WebP (estática, de preferência transparente) ou o atlas animado original (1536 × 1872, 1536 × 2288, ou atlas 6 × 4 de 1536 × 1024). Tamanho e posição são preservados. O visual padrão da edição pública é a Capivara (Comunidade). No menu ••• → Movimentos, escolha Andar, Voar, Pular, Dançar ou Tomar um café. Ao terminar uma resposta, o mascote salta automaticamente. Todos os movimentos ocorrem no lugar e não alteram a posição da janela.
+- **Aparência → Movimentos espontâneos** controla se a capivara pode andar, pular ou pairar entre 8h e 20h, com o painel recolhido e o Pomodoro parado.
 
 # Aluguito 0.2.3 — portátil para Windows
 

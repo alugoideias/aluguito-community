@@ -163,7 +163,6 @@
   position: absolute;
   inset: 0;
 }
-.pet-art.frontal-art { translate: 0 9px; }
 #pet-animation {
   position: absolute;
   inset: 0;
@@ -171,8 +170,6 @@
   height: 208px;
   pointer-events: none;
 }
-#pet-animation.pixel-art { image-rendering: pixelated; }
-.pet-art .soft-palette { filter: saturate(.79) brightness(1.08) hue-rotate(5deg); }
 .pet-art:has(#pet-animation:not([hidden])) #sprite { visibility: hidden; }
 
 #conversation-panel > main { position: relative; }
@@ -528,6 +525,7 @@ body:has(.action-confirmation[open]) #conversation-panel::after {
  #sprite.static-skin[data-motion="walking"] { animation: static-pet-step .48s ease-in-out infinite alternate; }
  #sprite.static-skin[data-motion="jumping"] { animation: static-pet-lift .85s ease-in-out; }
  #sprite.static-skin[data-motion="flying"] { animation: static-pet-lift 1.1s ease-in-out infinite; }
+ #sprite.static-skin[data-motion="dancing"] { animation: static-pet-step .33s ease-in-out infinite alternate; }
  #sprite.static-skin[data-motion="coffee"] { animation: static-pet-tilt 2.1s ease-in-out; }
 }
 @keyframes static-pet-idle { 50% { scale: 1 1.018; } }

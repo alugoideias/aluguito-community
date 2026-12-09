@@ -2,6 +2,8 @@
 
 Assistente portátil para Windows com a Capivara da Comunidade, chat com modelos locais ou na nuvem, histórico local, memória em Markdown e Pomodoro. O aplicativo também pode consultar Gmail, Google Agenda e servidores MCP após autorização.
 
+A Capivara da Comunidade é o mascote incluído. Ela pisca e reage enquanto conversa. Em **••• → Movimentos**, você pode fazê-la andar, pular, pairar, dançar ou tomar café.
+
 ## Escolha seu modelo
 
 Em **Ajustes → Modelos**, selecione **API compatível com OpenAI** para usar Ollama, LM Studio, OpenAI, OpenRouter ou um servidor compatível. Escolha uma configuração rápida ou informe a URL base do seu servidor. Em seguida, digite o nome do modelo ou clique em **Carregar modelos do servidor**, preencha a chave se o serviço exigir e clique em **Testar conexão**. Com Ollama ou LM Studio, inicie o servidor e carregue um modelo antes de testar. O Gemini também está disponível nessa aba.
