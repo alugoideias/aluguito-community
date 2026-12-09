@@ -53,59 +53,83 @@ function capybaraPose(time, motion) {
    pose.rightPaw = 3 * (1 - wave(660));
    break;
   case 'coffee':
-   pose.cup = easeMotion((time - 150) / 520) * easeMotion((3800 - time) / 500);
+   pose.grip = easeMotion((time - 120) / 530) * easeMotion((3900 - time) / 450);
+   pose.cup = easeMotion((time - 490) / 160) * easeMotion((3530 - time) / 160);
    pose.sip = easeMotion((time - 1000) / 750) * easeMotion((2950 - time) / 700);
-   pose.leftPaw = pose.rightPaw = 4 * pose.cup + 7 * pose.sip;
-   pose.pawX = 4 * pose.cup;
    pose.headY = 2 * pose.sip;
    break;
  }
  return pose;
 }
 
-function drawCapybaraCup(context, source, pose) {
- if (!pose.cup) return;
+const coffeeArms = [
+ { shoulder: [58, 123], hand: [54, 143], outline: [
+  [52, 119], [61, 122], [66, 128], [64, 141], [61, 149],
+  [53, 151], [44, 147], [42, 138], [44, 129], [48, 123]
+ ] },
+ { shoulder: [134, 123], hand: [138, 143], outline: [
+  [140, 119], [131, 122], [126, 128], [128, 141], [131, 149],
+  [139, 151], [148, 147], [150, 138], [148, 129], [144, 123]
+ ] }
+];
+
+function traceCoffeeArm(context, arm) {
+ context.beginPath();
+ for (const [x, y] of arm.outline) context.lineTo(x, y);
+ context.closePath();
+}
+
+function drawCoffeeArm(context, arm, contact, front = false) {
+ const [sx, sy] = arm.shoulder, [hx, hy] = arm.hand;
+ const dx = contact[0] - sx, dy = contact[1] - sy;
+ const stretch = Math.hypot(dx, dy) / Math.hypot(hx - sx, hy - sy);
+ const angle = Math.atan2(dy, dx) - Math.atan2(hy - sy, hx - sx);
  context.save();
- context.translate(96, 151 - 42 * pose.sip - pose.lift);
+ context.translate(sx, sy);
+ context.rotate(angle);
+ context.scale(stretch, stretch);
+ context.translate(-sx, -sy);
+ if (front) {
+  // The lower part of each original paw overlaps the cup where it grips.
+  context.beginPath();
+  context.ellipse(hx, hy, 7.6, 5.4, 0, 0, fullTurn);
+  context.clip();
+ }
+ context.drawImage(arm.image, 0, 0);
+ context.restore();
+}
+
+function drawCapybaraCup(context, arms, pose) {
+ if (!pose.grip) return;
+ const cupY = 140 - 36 * pose.sip;
+ const contacts = arms.map((arm, index) => {
+  const [x, y] = arm.hand;
+  const gripX = index === 0 ? 82 : 111;
+  return [x + (gripX - x) * pose.grip, y + (cupY + 4 - y) * pose.grip];
+ });
+ arms.forEach((arm, index) => drawCoffeeArm(context, arm, contacts[index]));
+ context.save();
+ context.translate(96, cupY);
+ context.rotate(-.12 * pose.sip);
  context.globalAlpha = pose.cup;
- context.lineWidth = 2.5;
- context.strokeStyle = '#17383d';
+ context.lineWidth = 2;
+ context.strokeStyle = '#4d352a';
  context.fillStyle = '#f4cc85';
  context.beginPath();
  context.ellipse(11, 2, 5, 4, 0, 0, fullTurn);
  context.stroke();
  context.beginPath();
- context.roundRect(-12, -5, 24, 16, [3, 3, 6, 6]);
+ context.roundRect(-13, -5, 26, 16, [3, 3, 6, 6]);
  context.fill();
  context.stroke();
  context.fillStyle = '#68473b';
  context.beginPath();
- context.ellipse(0, -4, 10, 2.5, 0, 0, fullTurn);
+ context.ellipse(0, -4, 11, 2.5, 0, 0, fullTurn);
  context.fill();
- context.lineCap = 'round';
- for (const side of [-1, 1]) {
-  context.beginPath();
-  context.moveTo(side * 39, -9 + 25 * pose.sip);
-  context.quadraticCurveTo(side * 30, 11 + 10 * pose.sip, side * 15, 4);
-  context.lineWidth = 12;
-  context.strokeStyle = '#17383d';
-  context.stroke();
-  context.lineWidth = 9;
-  context.strokeStyle = '#438c8a';
-  context.stroke();
- }
- for (const [side, pawX] of [[-1, 55], [1, 137]]) {
-  context.save();
-  context.translate(side * 14, 4);
-  context.rotate(side * -.30);
-  context.beginPath();
-  context.ellipse(0, 0, 6.5, 5, 0, 0, fullTurn);
-  context.clip();
-  context.drawImage(source, pawX - 6, 137, 12, 11, -7, -6, 14, 12);
-  context.restore();
- }
  context.restore();
+ arms.forEach((arm, index) => drawCoffeeArm(context, arm, contacts[index], true));
 }
+
 
 async function createPetAnimation(canvas, skin) {
  if (skin.id !== 'capivara') return null;
@@ -121,6 +145,19 @@ async function createPetAnimation(canvas, skin) {
  source.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
  const texture = source.getImageData(0, 0, width, height).data;
  const output = context.createImageData(width, height);
+ const coffeeBody = new OffscreenCanvas(width, height).getContext('2d');
+ coffeeBody.drawImage(source.canvas, 0, 0);
+ coffeeBody.globalCompositeOperation = 'destination-out';
+ const arms = coffeeArms.map(arm => {
+  const isolated = new OffscreenCanvas(width, height).getContext('2d');
+  traceCoffeeArm(isolated, arm);
+  isolated.clip();
+  isolated.drawImage(source.canvas, 0, 0);
+  traceCoffeeArm(coffeeBody, arm);
+  coffeeBody.fill();
+  return { ...arm, image: isolated.canvas };
+ });
+ const coffeeTexture = coffeeBody.getImageData(0, 0, width, height).data;
 
  // Smooth falloff keeps the neck and the joints attached as the nearby pixels move.
  const weights = Array.from({ length: width * height }, (_, index) => {
@@ -139,6 +176,7 @@ async function createPetAnimation(canvas, skin) {
   const pose = capybaraPose(time, motion);
   const blink = easeMotion(1 - Math.abs((time % 3900) - 1800) / 140);
   const pixels = output.data;
+  const artwork = pose.grip ? coffeeTexture : texture;
   for (let index = 0; index < weights.length; index++) {
    const x = index % width, y = Math.floor(index / width);
    const { head, paw, foot, side } = weights[index];
@@ -157,10 +195,10 @@ async function createPetAnimation(canvas, skin) {
     const eye = capybaraEyeX.find(center => Math.hypot((sx - center) / 8, (sy - capybaraEyeY) / 10) < 1);
     if (eye !== undefined) from = (sy * width + eye + (sx < eye ? -10 : 10)) * 4;
    }
-   for (let channel = 0; channel < 4; channel++) pixels[to + channel] = texture[from + channel];
+   for (let channel = 0; channel < 4; channel++) pixels[to + channel] = artwork[from + channel];
   }
   context.putImageData(output, 0, 0);
-  drawCapybaraCup(context, source.canvas, pose);
+  drawCapybaraCup(context, arms, pose);
  }
  return { motions: capybaraMotions, draw };
 }
