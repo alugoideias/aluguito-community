@@ -32,11 +32,11 @@
 - Café animado: no coffee time ele levanta a caneca e toma um gole. Use ••• → Movimentos → Tomar um café ou Ver animação de café em Ajustes para ver na hora. Há versões Padrão, Aventureiro e Natal.
 - Frases durante o dia: habilite em **Ajustes → Meus dados → Pomodoro** e escolha o intervalo (15 a 240 minutos). Água, alongamento e coffee time entre 8h e 20h; aguardam durante o Pomodoro e as respostas.
 
-- Memória em Markdown: escreva, importe, exporte, salve ou desative na aba Memória. A cópia salva fica protegida no computador e, quando ativa, vai ao Gemini nas perguntas.
+- Memória em Markdown: escreva, importe, exporte, salve ou desative na aba Memória. A cópia salva fica protegida no computador e, quando ativa, vai ao modelo selecionado nas perguntas.
 - Vários MCPs: nomeie cada conexão em **Ajustes → Integrações**. Na conversa, abra **Projetos** e marque quais MCPs quer consultar. Cada servidor mantém suas próprias permissões.
 - O **Meu dia** consulta os MCPs conectados que autorizaram a listagem de tarefas. Ele indica os projetos desconectados, indisponíveis ou sem permissão para listar tarefas.
 - Em **Ajustes → Agendamentos**, escolha um projeto com permissão para atualizar métricas do Instagram, o canal e o horário diário. Confira a ação antes de salvar. O Aluguito deve estar aberto no horário escolhido.
-- Aparência: escolha a skin em Ajustes ou no menu de três pontos. Importe uma imagem PNG/WebP (estática, de preferência transparente) ou o atlas animado original (1536 × 1872, 1536 × 2288, ou atlas 6 × 4 de 1536 × 1024). Tamanho e posição são preservados. O visual padrão é Frontal (estilo 3D), com todas as animações do mascote. Os visuais clássicos (pixel e sem pixel), Aventureiro, Natal e Cientista também estão disponíveis. O Aventureiro usa a referência do Explora; Natal usa gorro e estrela na testa. No menu ••• → Movimentos, escolha Andar, Voar ou Pular. Ao terminar uma resposta, o mascote salta automaticamente. Todos os movimentos ocorrem no lugar e não alteram a posição da janela.
+- Aparência: escolha a skin em Ajustes ou no menu de três pontos. Importe uma imagem PNG/WebP (estática, de preferência transparente) ou o atlas animado original (1536 × 1872, 1536 × 2288, ou atlas 6 × 4 de 1536 × 1024). Tamanho e posição são preservados. O visual padrão da edição pública é a Capivara (Comunidade). A opção Frontal (estilo 3D) também está disponível. Os visuais clássicos (pixel e sem pixel), Aventureiro, Natal e Cientista também estão disponíveis. O Aventureiro usa a referência do Explora; Natal usa gorro e estrela na testa. No menu ••• → Movimentos, escolha Andar, Voar ou Pular. Ao terminar uma resposta, o mascote salta automaticamente. Todos os movimentos ocorrem no lugar e não alteram a posição da janela.
 
 # Aluguito 0.2.3 — portátil para Windows
 
@@ -67,7 +67,9 @@ Esta é uma versão de teste sem assinatura digital. O Windows pode mostrar um a
 
 ## Chave, modelo e data
 
-Em **Ajustes → Conta Google → Gemini**, cole a chave do Gemini e use **Testar conexão**. Depois de salvar, o campo não revela a chave: mostra **Chave salva — digite aqui somente para trocar**. Salvar com o campo vazio mantém a chave atual. **Remover chave** é a ação que a apaga.
+Em **Ajustes → Modelos**, use **API compatível com OpenAI** para configurar provedores como Ollama, LM Studio, OpenAI e OpenRouter. Informe a URL base, o modelo e a chave quando exigida. A pesquisa Google Search é exclusiva do modo Gemini. Para criar e importar seu próprio personagem, veja o [passo a passo no README](README.md#crie-e-importe-seu-mascote).
+
+Se escolher **Google Gemini** em **Ajustes → Modelos**, cole sua chave e use **Testar conexão**. Depois de salvar, o campo não revela a chave: mostra **Chave salva — digite aqui somente para trocar**. Salvar com o campo vazio mantém a chave atual. **Remover chave** é a ação que a apaga.
 
 Você pode criar uma chave em [Google AI Studio](https://aistudio.google.com/apikey). Nenhuma chave está embutida no executável. A integração encontrada no Explora usa a credencial da Lovable, que não foi copiada para este aplicativo.
 
@@ -77,7 +79,7 @@ Em caso de erro 503 ou outros erros temporários do servidor, tenta novamente at
 
 ## Pesquisa, formatação e imagens
 
-**Pesquisar na web**, no campo de conversa, habilita a ferramenta Google Search do Gemini para aquela pergunta. Começa desmarcada para permitir conversar mesmo quando a pesquisa estiver sem cota. O modelo decide quando buscar. **Ajustes → Conta Google → Gemini → Permitir pesquisa na web** controla a disponibilidade geral. Uma resposta com resultados mostra fontes consultadas e, quando fornecidas, sugestões do Google.
+**Pesquisar na web**, no campo de conversa, habilita a ferramenta Google Search do Gemini para aquela pergunta. Começa desmarcada para permitir conversar mesmo quando a pesquisa estiver sem cota. O modelo decide quando buscar. **Ajustes → Modelos → Permitir pesquisa na web** controla a disponibilidade geral. Uma resposta com resultados mostra fontes consultadas e, quando fornecidas, sugestões do Google.
 
 Títulos, negrito, listas, links, tabelas, citações e blocos de código são exibidos com formatação. Links abrem no navegador. Conteúdo recebido é sanitizado e não pode executar scripts.
 
@@ -115,11 +117,11 @@ Se ocorrer erro 403, confira as duas APIs, os usuários de teste e as permissõe
 
 ## Consultar a conta e lembrar reuniões
 
-As áreas **Agenda** e **E-mails** permitem consultar diretamente os dados. O chat também reconhece pedidos pessoais como **“Veja minha agenda de hoje”**, **“O que tenho amanhã?”** e **“Quais meus e-mails?”**. Nesses pedidos, consulta a conta conectada e apresenta os resultados diretamente no chat. O botão **Resumir prévia** usa o Gemini após confirmação. Sem conexão Google, pede para conectar a conta.
+As áreas **Agenda** e **E-mails** permitem consultar diretamente os dados. O chat também reconhece pedidos pessoais como **“Veja minha agenda de hoje”**, **“O que tenho amanhã?”** e **“Quais meus e-mails?”**. Nesses pedidos, consulta a conta conectada e apresenta os resultados diretamente no chat. O botão **Resumir prévia** usa o modelo configurado após confirmação. Sem conexão Google, pede para conectar a conta.
 
 Agenda consulta a agenda principal. No chat, consultas como **hoje**, **amanhã** e **esta semana** limitam o período da busca. Gmail mostra assuntos, remetentes e prévias de até 15 mensagens por busca; o corpo completo abre no Gmail. O chat consulta a caixa de entrada. A área E-mails aceita filtros de busca do Gmail.
 
-**Resumir prévia** pede confirmação antes de enviar assunto, remetente e prévia ao Gemini. Resumos e dados da conta são marcados como privados e excluídos do contexto das próximas perguntas que usam pesquisa web. Ao pedir resumos da sua conta no chat, os dados consultados são enviados ao Gemini para elaborar a resposta.
+**Resumir prévia** pede confirmação antes de enviar assunto, remetente e prévia ao modelo selecionado. Resumos e dados da conta são marcados como privados e excluídos do contexto das próximas perguntas que usam pesquisa web. Ao pedir resumos da sua conta no chat, os dados consultados são enviados ao modelo selecionado para elaborar a resposta.
 
 O aplicativo não envia e-mails, não altera mensagens e não cria ou modifica compromissos.
 
@@ -133,11 +135,11 @@ O Aluguito verifica reuniões a cada 30 segundos e notifica com a antecedência 
 4. Se o seu provedor exigir cadastro prévio de aplicativo, registre um cliente público para desktop, com PKCE, e informe o ID do aplicativo no campo avançado. O retorno que deve ser autorizado é **http://127.0.0.1:35691/mcp/oauth/callback**. Não precisa colar sua senha no Aluguito.
 5. Após conectar, escolha as ferramentas de consulta permitidas e salve os ajustes. Por padrão, nenhuma ferramenta fica liberada.
 6. Quando seu servidor ganhar novas permissões ou ferramentas, use **Atualizar permissões**. O aplicativo recarrega o catálogo com a autorização existente. Ferramentas novas ficam desmarcadas; as que já foram selecionadas são preservadas enquanto estiverem disponíveis.
-7. Na conversa, escolha o MCP pelo nome e marque **Usar projeto MCP** e faça sua pergunta sobre tarefas, prazos ou engajamento. O Gemini escolhe entre as ferramentas que você liberou. A busca pública na internet fica desativada nesse modo.
+7. Na conversa, escolha o MCP pelo nome e marque **Usar projeto MCP** e faça sua pergunta sobre tarefas, prazos ou engajamento. O modelo selecionado escolhe entre as ferramentas que você liberou. A busca pública na internet fica desativada nesse modo.
 
 O catálogo mantém as classificações do servidor. As alterações suportadas são **criar_tarefa**, **mudar_status_tarefa**, **importar_posts_instagram** e **atualizar_metricas_instagram**. Elas precisam estar selecionadas e cada execução exige confirmação. O servidor continua aplicando as permissões da conta OAuth.
 
-Os dados retornados pelas ferramentas são enviados ao Gemini para elaborar a resposta. Não são enviados ao Google Search. Tokens OAuth ficam no armazenamento protegido e não entram no contexto do modelo. A resposta indica quais consultas do projeto foram usadas.
+Os dados retornados pelas ferramentas são enviados ao modelo selecionado para elaborar a resposta. Não são enviados ao Google Search. Tokens OAuth ficam no armazenamento protegido e não entram no contexto do modelo. A resposta indica quais consultas do projeto foram usadas.
 
 **Desconectar MCP** fecha a conexão e remove as credenciais locais. Se o provedor oferecer um endereço de revogação, também tenta revogar o token; a autorização pode ser removida nas configurações do provedor. O fluxo completo foi testado contra um servidor local de teste com OAuth.
 

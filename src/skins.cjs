@@ -1,6 +1,7 @@
-const defaultSkin = {id:'frontal',name:'Frontal (estilo 3D)',file:'aluguito-frontal-atlas.png',format:'atlas24',frontalMotion:true,coffeeFile:'aluguito-frontal-cafe.png'};
+const defaultSkin = {id:'capivara',name:'Capivara (Comunidade)',file:'capivara-comunidade.png',format:'static',animated:false};
+const frontalSkin = {id:'frontal',name:'Frontal (estilo 3D)',file:'aluguito-frontal-atlas.png',format:'atlas24',frontalMotion:true,coffeeFile:'aluguito-frontal-cafe.png'};
 const builtins = [
- defaultSkin,
+ defaultSkin, frontalSkin,
  {id:'pixel',name:'Clássico (pixel)',file:'aluguito.png',format:'original',coffeeRow:0},
  {id:'cartoon',name:'Clássico (sem pixel)',file:'aluguito-cartoon-frente.png',format:'atlas24',softPalette:true,coffeeRow:1},
  {id:'aventureiro',name:'Aventureiro',file:'aluguito-aventureiro-frente.png',format:'atlas24',frontalMotion:true,coffeeFile:'aluguito-aventureiro-cafe.png'},

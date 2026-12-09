@@ -51,9 +51,9 @@ reducedMotion.addEventListener('change', syncPetAnimation);
 const petArt = sprite.parentElement;
 const petFrameBox = petArt.parentElement;
 function applySkinVisual() {
- const coffee = petState === 'coffee' && !petAnimation?.coffee;
+ const coffee = petState === 'coffee' && !petAnimation?.coffee && Boolean(skinData?.coffeeUrl);
  const atlas = coffee || skinData?.format === 'atlas24';
- const staticImage = !coffee && skinData?.animated === false;
+ const staticImage = !coffee && (!skinData || skinData.animated === false);
  petStates = !coffee && skinData?.frontalMotion ? renderedStates : atlas ? atlasStates : originalStates;
  cellHeight = atlas ? 192 : 208;
  rowCount = atlas ? 4 : skinData?.rows || 11;
@@ -67,7 +67,7 @@ function applySkinVisual() {
  }
  petArt.classList.toggle('frontal-art', Boolean(skinData?.frontalMotion));
  animationCanvas.classList.toggle('pixel-art', skinData?.id === 'pixel');
- const src = (coffee ? skinData?.coffeeUrl : skinData?.url) || '../assets/aluguito.png';
+ const src = (coffee ? skinData?.coffeeUrl : skinData?.url) || '../assets/capivara-comunidade.png';
  if (sprite.getAttribute('src') !== src) sprite.src = src;
  sprite.hidden = false;
  sprite.dataset.motion = petState;
@@ -75,7 +75,7 @@ function applySkinVisual() {
  syncPetAnimation();
 }
 function drawPetFrame() {
- const coffee = petState === 'coffee' && !petAnimation?.coffee;
+ const coffee = petState === 'coffee' && !petAnimation?.coffee && Boolean(skinData?.coffeeUrl);
  const step = coffee ? {row: skinData?.coffeeRow || 0, count: 6} : petStates[petState] || petStates.idle;
  const steady = reducedMotion.matches || (petState === 'coffee' && !coffee);
  const index = steady ? 0 : petFrame % (step.sequence?.length || step.count);

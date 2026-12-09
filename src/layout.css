@@ -519,3 +519,21 @@ body:has(.action-confirmation[open]) #conversation-panel::after {
 .action-confirmation footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
 .action-confirmation button { border-radius: 8px; }
 #schedule-list .actions { margin-top: 4px; }
+
+@media (prefers-reduced-motion: no-preference) {
+ #sprite.static-skin { transform-origin: 50% 80%; }
+ #sprite.static-skin[data-motion="idle"] { animation: static-pet-idle 3.4s ease-in-out infinite; }
+ #sprite.static-skin[data-motion="thinking"] { animation: static-pet-tilt 1.6s ease-in-out infinite; }
+ #sprite.static-skin[data-motion="waving"] { animation: static-pet-tilt .7s ease-in-out 2; }
+ #sprite.static-skin[data-motion="walking"] { animation: static-pet-step .48s ease-in-out infinite alternate; }
+ #sprite.static-skin[data-motion="jumping"] { animation: static-pet-lift .85s ease-in-out; }
+ #sprite.static-skin[data-motion="flying"] { animation: static-pet-lift 1.1s ease-in-out infinite; }
+ #sprite.static-skin[data-motion="coffee"] { animation: static-pet-tilt 2.1s ease-in-out; }
+}
+@keyframes static-pet-idle { 50% { scale: 1 1.018; } }
+@keyframes static-pet-tilt { 35%, 65% { rotate: -6deg; } }
+@keyframes static-pet-step {
+ from { translate: -4px -2px; rotate: -3deg; }
+ to { translate: 4px -2px; rotate: 3deg; }
+}
+@keyframes static-pet-lift { 50% { translate: 0 -18px; } }

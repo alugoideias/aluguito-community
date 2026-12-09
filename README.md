@@ -1,12 +1,26 @@
 # Aluguito
 
-Assistente portátil para Windows com mascote animado, chat com Gemini, histórico local, memória em Markdown e Pomodoro. O aplicativo também pode consultar Gmail, Google Agenda e servidores MCP após autorização.
+Assistente portátil para Windows com a Capivara da Comunidade, chat com modelos locais ou na nuvem, histórico local, memória em Markdown e Pomodoro. O aplicativo também pode consultar Gmail, Google Agenda e servidores MCP após autorização.
+
+## Escolha seu modelo
+
+Em **Ajustes → Modelos**, selecione **API compatível com OpenAI** para usar Ollama, LM Studio, OpenAI, OpenRouter ou um servidor compatível. Escolha uma configuração rápida ou informe a URL base do seu servidor. Em seguida, digite o nome do modelo ou clique em **Carregar modelos do servidor**, preencha a chave se o serviço exigir e clique em **Testar conexão**. Com Ollama ou LM Studio, inicie o servidor e carregue um modelo antes de testar. O Gemini também está disponível nessa aba.
+
+O chat usa o endpoint `/chat/completions`. O carregamento da lista usa `/models` e é opcional. Para usar integrações MCP, escolha um modelo compatível com chamadas de ferramentas. A busca integrada com Google Search fica disponível com Gemini.
+
+## Crie e importe seu mascote
+
+1. Desenhe ou gere um personagem seu, de corpo inteiro, com espaço em volta e fundo transparente. Exporte como **PNG** ou **WebP**. Uma imagem quadrada de 512 × 512 funciona bem. O aplicativo aceita de 32 a 4096 pixels por lado e arquivos de até 20 MB.
+2. No Aluguito, abra **Ajustes → Aparência → Importar outra skin**. Digite um nome e clique em **Importar PNG ou WebP**.
+3. Selecione o arquivo. O personagem aparece imediatamente no desktop. Você pode trocar de mascote em **Ajustes → Aparência** ou pelo menu **••• → Aparência**.
+
+Uma imagem única recebe os movimentos básicos do aplicativo. Se quiser desenhar quadros próprios, use um atlas de **1536 × 1024 px**, dividido em **6 colunas e 4 linhas**, com quadros de 256 × 256 px. Da primeira à última linha, desenhe repouso, caminhada, pulo e voo. Alinhe o personagem no mesmo ponto de cada quadro e mantenha o fundo transparente. Importe a folha pelo mesmo menu.
 
 ## Crie sua versão
 
 O código está sob a [licença MIT](LICENSE). Consulte as [condições de uso da marca e dos recursos visuais](MARCA.md) antes de distribuir uma versão modificada.
 
-Cada instalação usa suas próprias autorizações. Configure sua chave Gemini, sua credencial Google OAuth de desktop e os servidores MCP em Ajustes. Guarde credenciais e arquivos de assinatura fora do repositório. Para distribuir um instalador modificado, use um identificador de aplicativo e um canal de atualização seus.
+Cada instalação usa suas próprias autorizações. Configure seu modelo, sua credencial Google OAuth de desktop e os servidores MCP em Ajustes. Guarde credenciais e arquivos de assinatura fora do repositório. Para distribuir um instalador modificado, use um identificador de aplicativo e um canal de atualização seus.
 
 ## Desenvolvimento no Windows
 
@@ -20,7 +34,7 @@ npm start
 
 Use `npm run smoke` para conferir a interface com um perfil temporário. `npm run dist` gera o ZIP portátil em `dist/`.
 
-O [guia de uso](LEIA-ME.md) explica como configurar o Gemini, a conta Google e os servidores MCP no aplicativo.
+O [guia de uso](LEIA-ME.md) explica como configurar o modelo, a conta Google e os servidores MCP no aplicativo.
 
 ## Instalador para Windows
 
